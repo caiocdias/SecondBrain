@@ -3,9 +3,13 @@
 # (claude -p --agent orquestrador). Uma sessão nova por etapa evita reler o contexto das etapas anteriores
 # (DESIGN-economia.md).
 #
-# Uso: rodar_lotes.sh [opções] REPO ROADMAP[:N] [ROADMAP[:N] ...]
+# Uso: rodar_lotes.sh [opções] REPO ITEM [ITEM ...]
 #   REPO      raiz do repositório (o checkout da branch principal)
-#   ROADMAP   caminho do roadmap relativo à raiz; N = máximo de sessões nele (padrão 1)
+#   ITEM      ROADMAP[:N]: caminho do roadmap relativo à raiz, N = máximo de sessões do orquestrador nele
+#             (padrão 1); roadmap que ainda não existe é pulado.
+#             arquiteto:PROMPT: uma sessão do arquiteto com o prompt do arquivo PROMPT (relativo à raiz, lido
+#             da principal), que decide pela opção recomendada e commita os documentos na principal; serve, por
+#             exemplo, para gerar as etapas que os itens seguintes executam.
 # Opções:
 #   --ate "AAAA-MM-DD HH:MM"  não abre sessão nova depois desse horário (linha de corte)
 #   --principal NOME          branch principal (padrão: main)
@@ -36,7 +40,7 @@ while [[ $# -gt 0 ]]; do
     --permissoes) PERMISSOES="$2"; shift 2 ;;
     --pausa-cota) PAUSA_MIN="$2"; shift 2 ;;
     --logs) LOGS="$2"; shift 2 ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 0 ;;
     --*) echo "opção desconhecida: $1" >&2; exit 2 ;;
     *) break ;;
   esac
@@ -71,7 +75,11 @@ prompt_do_roadmap() {
     p && dentro {print}'
 }
 
+NOTA_ARQ='Modo não interativo: esta sessão foi aberta por rodar_lotes.sh com claude -p, e não há usuário para responder. Não use AskUserQuestion. Cada decisão que caberia ao usuário você toma pela opção recomendada, depois de pesar prós e contras, e registra como decisão revisável ("Decisões para o usuário") no documento afetado e no histórico do roadmap. O usuário pede, por este prompt, que você commite na branch atual os documentos que produzir, só eles, com o trailer "Soul: arquiteto"; não faça merge nem push. A última linha da sua resposta final é exatamente "LOTE: <estado> -", com estado concluida (produziu e commitou documentos), sem-etapa (não havia o que fazer) ou parado (parou por outro motivo).'
+
 for item in "$@"; do
+  AGENTE=orquestrador
+  if [[ "$item" == arquiteto:* ]]; then AGENTE=arquiteto; item="${item#arquiteto:}"; fi
   ROADMAP="${item%%:*}"; N=1
   [[ "$item" == *:* ]] && N="${item##*:}"
   feitas=0
@@ -79,16 +87,27 @@ for item in "$@"; do
     if [[ -n "$LIMITE_EPOCH" ]] && (( $(date +%s) >= LIMITE_EPOCH )); then
       log "linha de corte ($ATE) atingida: nenhuma sessão nova"; exit 0
     fi
-    REF="$(ref_do_roadmap "$ROADMAP")"
-    PROMPT="$(prompt_do_roadmap "$ROADMAP" "$REF")"
-    [[ -n "$PROMPT" ]] || { log "sem \"Prompt de execução\" em $REF:$ROADMAP"; exit 4; }
     EXTRA=""
-    if [[ "$REF" != "$PRINCIPAL" ]]; then
-      EXTRA=$'\n\n'"A branch $REF tem trabalho ainda não integrado na $PRINCIPAL: o estado do roadmap que vale é o dela (git show $REF:$ROADMAP), não o da $PRINCIPAL. Continue nela, como o protocolo manda."
+    if [[ "$AGENTE" == arquiteto ]]; then
+      # ROADMAP é o arquivo com o prompt do arquiteto, lido inteiro da principal.
+      PROMPT="$(git -C "$REPO" show "$PRINCIPAL:$ROADMAP" 2>/dev/null)"
+      [[ -n "$PROMPT" ]] || { log "prompt do arquiteto ausente em $PRINCIPAL:$ROADMAP: pulo"; break; }
+      NOTA_SESSAO="$NOTA_ARQ"
+    else
+      REF="$(ref_do_roadmap "$ROADMAP")"
+      if ! git -C "$REPO" cat-file -e "$REF:$ROADMAP" 2>/dev/null; then
+        log "roadmap ainda não existe em $REF:$ROADMAP: pulo"; break
+      fi
+      PROMPT="$(prompt_do_roadmap "$ROADMAP" "$REF")"
+      [[ -n "$PROMPT" ]] || { log "sem \"Prompt de execução\" em $REF:$ROADMAP"; exit 4; }
+      if [[ "$REF" != "$PRINCIPAL" ]]; then
+        EXTRA=$'\n\n'"A branch $REF tem trabalho ainda não integrado na $PRINCIPAL: o estado do roadmap que vale é o dela (git show $REF:$ROADMAP), não o da $PRINCIPAL. Continue nela, como o protocolo manda."
+      fi
+      NOTA_SESSAO="$NOTA"
     fi
     ANTES="$(git -C "$REPO" rev-parse "$PRINCIPAL")"
-    SAIDA="$LOGS/$(basename "$REPO")-$(basename "$ROADMAP" .md)-$(date +%Y%m%d-%H%M%S).log"
-    ARGS=(-p "$PROMPT"$'\n\n'"$NOTA$EXTRA" --agent orquestrador --permission-mode "$PERMISSOES")
+    SAIDA="$LOGS/$(basename "$REPO")-$AGENTE-$(basename "$ROADMAP" .md)-$(date +%Y%m%d-%H%M%S).log"
+    ARGS=(-p "$PROMPT"$'\n\n'"$NOTA_SESSAO$EXTRA" --agent "$AGENTE" --permission-mode "$PERMISSOES")
     [[ -n "$MODELO" ]] && ARGS+=(--model "$MODELO")
     log "sessão $((feitas + 1))/$N: $ROADMAP (log: $SAIDA)"
     (cd "$REPO" && "$CLAUDE_BIN" "${ARGS[@]}") >"$SAIDA" 2>&1
@@ -99,10 +118,15 @@ for item in "$@"; do
       log "limite de uso: espero ${PAUSA_S}s e repito a sessão"; sleep "$PAUSA_S"; continue
     fi
     if (( rc != 0 )); then log "claude saiu com código $rc: encerro (ver $SAIDA)"; exit 5; fi
+    if [[ "$AGENTE" == arquiteto && -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]]; then
+      log "o arquiteto deixou mudança sem commit na principal: encerro (ver $SAIDA)"; exit 6
+    fi
     feitas=$((feitas + 1))
     case "$ESTADO" in
-      concluida) log "etapa concluída e integrada ($(tail -1 "$SAIDA"))" ;;
-      sem-etapa) log "sem etapa elegível em $ROADMAP: sigo para o próximo roadmap"; break ;;
+      concluida)
+        log "$AGENTE concluiu ($(tail -1 "$SAIDA"))"
+        [[ "$AGENTE" == arquiteto ]] && break ;;
+      sem-etapa) log "nada a fazer em $ROADMAP: sigo para o próximo item"; break ;;
       revisao) log "etapa concluída com revisão humana: encerro para você revisar ($(tail -1 "$SAIDA"))"; exit 7 ;;
       bloqueada|parado) log "lote $ESTADO: encerro para você decidir ($(tail -1 "$SAIDA"))"; exit 6 ;;
       *)

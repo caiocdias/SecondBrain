@@ -117,6 +117,35 @@ class RodarLotesTest(unittest.TestCase):
         self.assertIn("Versão da branch:", prompt)
         self.assertIn("o estado do roadmap que vale é o dela", prompt)
 
+    def test_roadmap_inexistente_e_pulado(self):
+        r = self.rodar(["concluida"], str(self.repo), "docs/nao-existe.md:2", "docs/r.md:1")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.chamadas(), 1)
+        self.assertIn("roadmap ainda não existe", r.stdout)
+
+    def test_arquiteto_roda_o_prompt_do_arquivo_e_segue(self):
+        g = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+        (self.repo / "docs" / "rodada.md").write_text("Faça a análise da rodada.\n", encoding="utf-8")
+        subprocess.run(g + ["add", "."], check=True)
+        subprocess.run(g + ["commit", "-q", "-m", "prompt"], check=True)
+        r = self.rodar(["concluida", "concluida"], str(self.repo), "arquiteto:docs/rodada.md", "docs/r.md:1")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        partes = (self.bin / "prompts").read_text(encoding="utf-8").split("=====")
+        self.assertIn("Faça a análise da rodada.", partes[0])
+        self.assertIn("--agent arquiteto", partes[0])
+        self.assertIn("commite na branch atual", partes[0])
+        self.assertIn("--agent orquestrador", partes[1])
+
+    def test_arquiteto_sem_commit_encerra(self):
+        g = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+        (self.repo / "docs" / "rodada.md").write_text("Análise.\n", encoding="utf-8")
+        subprocess.run(g + ["add", "."], check=True)
+        subprocess.run(g + ["commit", "-q", "-m", "prompt"], check=True)
+        (self.repo / "docs" / "r.md").write_text("alterado sem commit\n", encoding="utf-8")
+        r = self.rodar(["sem-etapa", "concluida"], str(self.repo), "arquiteto:docs/rodada.md", "docs/s.md:1")
+        self.assertEqual(r.returncode, 6, r.stdout)
+        self.assertEqual(self.chamadas(), 1)
+
     def test_linha_de_corte_no_passado_nao_abre_sessao(self):
         r = self.rodar(["concluida"], "--ate", "2000-01-01 00:00", str(self.repo), "docs/r.md")
         self.assertEqual(r.returncode, 0)
