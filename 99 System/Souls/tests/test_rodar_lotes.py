@@ -94,6 +94,13 @@ class RodarLotesTest(unittest.TestCase):
         self.assertEqual(r.returncode, 7)
         self.assertEqual(self.chamadas(), 1)
 
+    def test_revisao_nao_para_anota_e_segue(self):
+        r = self.rodar(["revisao", "concluida"], "--revisao-nao-para", str(self.repo), "docs/r.md:2")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.chamadas(), 2)
+        pendentes = (self.tmp / "logs" / "REVISOES-PENDENTES.md").read_text(encoding="utf-8")
+        self.assertIn("docs/r.md", pendentes)
+
     def test_limite_de_uso_espera_e_repete_sem_contar(self):
         r = self.rodar(["limite", "concluida"], str(self.repo), "docs/r.md:1")
         self.assertEqual(r.returncode, 0, r.stdout)

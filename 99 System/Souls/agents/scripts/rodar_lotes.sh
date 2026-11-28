@@ -17,6 +17,8 @@
 #   --permissoes MODO         --permission-mode do claude (padrão: auto)
 #   --pausa-cota MIN          espera ao bater no limite de uso antes de tentar de novo (padrão: 30)
 #   --logs DIR                pasta dos logs (padrão: ~/.local/state/souls-lotes)
+#   --revisao-nao-para        etapa concluída com "Revisão humana: sim" não encerra: vai para
+#                             LOGS/REVISOES-PENDENTES.md, para o usuário revisar antes de implantar
 #
 # Cada sessão lê o "Prompt de execução" do roadmap no momento em que começa (da branch roadmap/<slug>, se ela
 # tem trabalho não integrado; senão, da principal), executa
@@ -28,7 +30,7 @@
 #   limite de uso -> espera --pausa-cota e repete a sessão, sem contar para N.
 set -uo pipefail
 
-ATE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/souls-lotes"
+ATE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/souls-lotes" REVISAO_PARA=1
 CLAUDE_BIN="${CLAUDE_BIN:-claude}"
 PAUSA_S="${SOULS_LOTES_PAUSA_S:-}"
 
@@ -40,6 +42,7 @@ while [[ $# -gt 0 ]]; do
     --permissoes) PERMISSOES="$2"; shift 2 ;;
     --pausa-cota) PAUSA_MIN="$2"; shift 2 ;;
     --logs) LOGS="$2"; shift 2 ;;
+    --revisao-nao-para) REVISAO_PARA=0; shift ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 0 ;;
     --*) echo "opção desconhecida: $1" >&2; exit 2 ;;
     *) break ;;
@@ -127,7 +130,10 @@ for item in "$@"; do
         log "$AGENTE concluiu ($(tail -1 "$SAIDA"))"
         [[ "$AGENTE" == arquiteto ]] && break ;;
       sem-etapa) log "nada a fazer em $ROADMAP: sigo para o próximo item"; break ;;
-      revisao) log "etapa concluída com revisão humana: encerro para você revisar ($(tail -1 "$SAIDA"))"; exit 7 ;;
+      revisao)
+        if (( REVISAO_PARA )); then log "etapa concluída com revisão humana: encerro para você revisar ($(tail -1 "$SAIDA"))"; exit 7; fi
+        echo "- [ ] $(date '+%F %T') · $(basename "$REPO") · $ROADMAP · $(tail -1 "$SAIDA" | sed 's/^LOTE: revisao //') · log: $SAIDA" >> "$LOGS/REVISOES-PENDENTES.md"
+        log "etapa com revisão humana anotada em $LOGS/REVISOES-PENDENTES.md: sigo" ;;
       bloqueada|parado) log "lote $ESTADO: encerro para você decidir ($(tail -1 "$SAIDA"))"; exit 6 ;;
       *)
         if [[ "$ANTES" == "$DEPOIS" ]]; then log "sem linha LOTE e sem merge novo na $PRINCIPAL: encerro (ver $SAIDA)"; exit 6; fi
