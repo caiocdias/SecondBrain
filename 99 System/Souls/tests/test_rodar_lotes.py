@@ -89,6 +89,11 @@ class RodarLotesTest(unittest.TestCase):
         self.assertEqual(r.returncode, 6)
         self.assertEqual(self.chamadas(), 1)
 
+    def test_revisao_humana_encerra(self):
+        r = self.rodar(["revisao", "concluida"], str(self.repo), "docs/r.md:3")
+        self.assertEqual(r.returncode, 7)
+        self.assertEqual(self.chamadas(), 1)
+
     def test_limite_de_uso_espera_e_repete_sem_contar(self):
         r = self.rodar(["limite", "concluida"], str(self.repo), "docs/r.md:1")
         self.assertEqual(r.returncode, 0, r.stdout)

@@ -19,6 +19,7 @@
 # no máximo 1 etapa e termina com a linha "LOTE: <estado> <etapa>". Depois da sessão:
 #   concluida  -> próxima sessão no mesmo roadmap, até N;
 #   sem-etapa  -> passa ao próximo roadmap;
+#   revisao    -> a etapa concluída tem "Revisão humana: sim": encerra tudo para o usuário revisar;
 #   bloqueada, parado, linha ausente sem merge novo na principal, ou erro -> encerra tudo;
 #   limite de uso -> espera --pausa-cota e repete a sessão, sem contar para N.
 set -uo pipefail
@@ -53,7 +54,7 @@ flock -n 9 || { echo "já há um rodar_lotes.sh neste repositório" >&2; exit 3;
 
 log() { echo "[$(date '+%F %T')] $*"; }
 
-NOTA='Modo não interativo: esta sessão foi aberta por rodar_lotes.sh com claude -p, e não há usuário para responder. Não use AskUserQuestion e não faça a entrevista de abertura do lote. Toda pergunta ao usuário vai ao handoff, já em forma de entrevista com opção recomendada; se a etapa não anda sem a resposta, ela fica #bloqueada e você segue para a próxima elegível ou encerra o lote, conforme o protocolo. Execute no máximo 1 etapa nesta sessão, mesmo que o prompt dê limite maior. A última linha da sua resposta final é exatamente "LOTE: <estado> <etapa>", com estado concluida (fechou e integrou uma etapa), sem-etapa (não havia etapa elegível; só integrou, se havia o que integrar), bloqueada (a etapa ficou #bloqueada) ou parado (parou por outro motivo); etapa é o ID ou "-".'
+NOTA='Modo não interativo: esta sessão foi aberta por rodar_lotes.sh com claude -p, e não há usuário para responder. Não use AskUserQuestion e não faça a entrevista de abertura do lote. Toda pergunta ao usuário vai ao handoff, já em forma de entrevista com opção recomendada; se a etapa não anda sem a resposta, ela fica #bloqueada e você segue para a próxima elegível ou encerra o lote, conforme o protocolo. Execute no máximo 1 etapa nesta sessão, mesmo que o prompt dê limite maior. A última linha da sua resposta final é exatamente "LOTE: <estado> <etapa>", com estado concluida (fechou e integrou uma etapa), revisao (fechou e integrou uma etapa com "Revisão humana: sim", que para o lote para o usuário revisar), sem-etapa (não havia etapa elegível; só integrou, se havia o que integrar), bloqueada (a etapa ficou #bloqueada) ou parado (parou por outro motivo); etapa é o ID ou "-".'
 
 # A branch do roadmap (roadmap/<slug>) com trabalho não integrado tem o estado que vale (protocolo do roadmap).
 ref_do_roadmap() {
@@ -102,6 +103,7 @@ for item in "$@"; do
     case "$ESTADO" in
       concluida) log "etapa concluída e integrada ($(tail -1 "$SAIDA"))" ;;
       sem-etapa) log "sem etapa elegível em $ROADMAP: sigo para o próximo roadmap"; break ;;
+      revisao) log "etapa concluída com revisão humana: encerro para você revisar ($(tail -1 "$SAIDA"))"; exit 7 ;;
       bloqueada|parado) log "lote $ESTADO: encerro para você decidir ($(tail -1 "$SAIDA"))"; exit 6 ;;
       *)
         if [[ "$ANTES" == "$DEPOIS" ]]; then log "sem linha LOTE e sem merge novo na $PRINCIPAL: encerro (ver $SAIDA)"; exit 6; fi
