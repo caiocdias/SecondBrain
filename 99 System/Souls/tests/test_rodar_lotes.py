@@ -26,6 +26,7 @@ printf '%s\\n=====\\n' "$*" >> "$dir/prompts"
 r="$(head -1 "$dir/respostas")"; sed -i 1d "$dir/respostas"
 case "$r" in
   concluida) git commit -q --allow-empty -m etapa; echo "feito"; echo "LOTE: concluida E01" ;;
+  parar) git commit -q --allow-empty -m etapa; bash "$SCRIPT_LOTES" --logs "$LOGS_LOTES" --parar >/dev/null; echo "LOTE: concluida E01" ;;
   limite) echo "Claude usage limit reached"; exit 1 ;;
   mudo) echo "sem linha" ;;
   *) echo "LOTE: $r -" ;;
@@ -57,6 +58,7 @@ class RodarLotesTest(unittest.TestCase):
     def rodar(self, respostas, *args):
         (self.bin / "respostas").write_text("\n".join(respostas) + "\n", encoding="utf-8")
         env = dict(os.environ, CLAUDE_BIN=str(self.bin / "claude"), SOULS_LOTES_PAUSA_S="0",
+                   SCRIPT_LOTES=str(SCRIPT), LOGS_LOTES=str(self.tmp / "logs"),
                    GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
         cmd = ["bash", str(SCRIPT), "--logs", str(self.tmp / "logs"), *args]
         return subprocess.run(cmd, env=env, capture_output=True, text=True)
@@ -151,6 +153,30 @@ class RodarLotesTest(unittest.TestCase):
         (self.repo / "docs" / "r.md").write_text("alterado sem commit\n", encoding="utf-8")
         r = self.rodar(["sem-etapa", "concluida"], str(self.repo), "arquiteto:docs/rodada.md", "docs/s.md:1")
         self.assertEqual(r.returncode, 6, r.stdout)
+        self.assertEqual(self.chamadas(), 1)
+
+    def test_parar_encerra_depois_da_sessao_atual(self):
+        r = self.rodar(["parar", "concluida"], str(self.repo), "docs/r.md:3", "docs/s.md:1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.chamadas(), 1)
+        self.assertIn("parada pedida", r.stdout)
+
+    def test_parar_de_outro_repositorio_nao_encerra(self):
+        outro = self.tmp / "outro"
+        outro.mkdir()
+        (self.bin / "respostas").write_text("", encoding="utf-8")
+        subprocess.run(["bash", str(SCRIPT), "--logs", str(self.tmp / "logs"), "--parar", str(outro)], check=True)
+        r = self.rodar(["concluida", "concluida"], str(self.repo), "docs/r.md:2")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.chamadas(), 2)
+
+    def test_parar_antigo_nao_vale_para_laco_novo(self):
+        logs = self.tmp / "logs"
+        logs.mkdir()
+        (logs / "PARAR").touch()
+        os.utime(logs / "PARAR", (1, 1))
+        r = self.rodar(["concluida"], str(self.repo), "docs/r.md:1")
+        self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(self.chamadas(), 1)
 
     def test_linha_de_corte_no_passado_nao_abre_sessao(self):

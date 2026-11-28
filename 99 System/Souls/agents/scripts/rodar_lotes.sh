@@ -20,6 +20,10 @@
 #   --revisao-nao-para        etapa concluída com "Revisão humana: sim" não encerra: vai para
 #                             LOGS/REVISOES-PENDENTES.md, para o usuário revisar antes de implantar
 #
+# Parada sem cortar etapa: rodar_lotes.sh --parar [REPO] cria LOGS/PARAR (todos os laços) ou
+# LOGS/PARAR-<nome do REPO> (só o desse repositório). O laço termina a sessão em andamento e encerra antes de
+# abrir a próxima. Vale só o arquivo criado depois do início do laço, então relançar não exige apagá-lo.
+#
 # Cada sessão lê o "Prompt de execução" do roadmap no momento em que começa (da branch roadmap/<slug>, se ela
 # tem trabalho não integrado; senão, da principal), executa
 # no máximo 1 etapa e termina com a linha "LOTE: <estado> <etapa>". Depois da sessão:
@@ -30,7 +34,8 @@
 #   limite de uso -> espera --pausa-cota e repete a sessão, sem contar para N.
 set -uo pipefail
 
-ATE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/souls-lotes" REVISAO_PARA=1
+ATE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/souls-lotes" REVISAO_PARA=1 PARAR=0
+INICIO_EPOCH="$(date +%s)"
 CLAUDE_BIN="${CLAUDE_BIN:-claude}"
 PAUSA_S="${SOULS_LOTES_PAUSA_S:-}"
 
@@ -43,11 +48,17 @@ while [[ $# -gt 0 ]]; do
     --pausa-cota) PAUSA_MIN="$2"; shift 2 ;;
     --logs) LOGS="$2"; shift 2 ;;
     --revisao-nao-para) REVISAO_PARA=0; shift ;;
+    --parar) PARAR=1; shift ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 0 ;;
     --*) echo "opção desconhecida: $1" >&2; exit 2 ;;
     *) break ;;
   esac
 done
+if (( PARAR )); then
+  mkdir -p "$LOGS"
+  ARQ="$LOGS/PARAR"; [[ $# -ge 1 ]] && ARQ="$LOGS/PARAR-$(basename "$(cd "$1" && pwd)")"
+  touch "$ARQ" && echo "pedido de parada em $ARQ: o laço encerra quando a sessão atual terminar"; exit 0
+fi
 [[ $# -ge 2 ]] || { echo "uso: $0 [opções] REPO ROADMAP[:N] [...]" >&2; exit 2; }
 REPO="$(cd "$1" && pwd)" || exit 2; shift
 PAUSA_S="${PAUSA_S:-$((PAUSA_MIN * 60))}"
@@ -60,6 +71,15 @@ exec 9>"$LOGS/.$(basename "$REPO").lock"
 flock -n 9 || { echo "já há um rodar_lotes.sh neste repositório" >&2; exit 3; }
 
 log() { echo "[$(date '+%F %T')] $*"; }
+
+# Pedido de parada (--parar) feito depois do início deste laço.
+parada_pedida() {
+  local f
+  for f in "$LOGS/PARAR" "$LOGS/PARAR-$(basename "$REPO")"; do
+    [[ -e "$f" ]] && (( $(stat -c %Y "$f") >= INICIO_EPOCH )) && return 0
+  done
+  return 1
+}
 
 NOTA='Modo não interativo: esta sessão foi aberta por rodar_lotes.sh com claude -p, e não há usuário para responder. Não use AskUserQuestion e não faça a entrevista de abertura do lote. Toda pergunta ao usuário vai ao handoff, já em forma de entrevista com opção recomendada; se a etapa não anda sem a resposta, ela fica #bloqueada e você segue para a próxima elegível ou encerra o lote, conforme o protocolo. Execute no máximo 1 etapa nesta sessão, mesmo que o prompt dê limite maior. A última linha da sua resposta final é exatamente "LOTE: <estado> <etapa>", com estado concluida (fechou e integrou uma etapa), revisao (fechou e integrou uma etapa com "Revisão humana: sim", que para o lote para o usuário revisar), sem-etapa (não havia etapa elegível; só integrou, se havia o que integrar), bloqueada (a etapa ficou #bloqueada) ou parado (parou por outro motivo); etapa é o ID ou "-".'
 
@@ -90,6 +110,7 @@ for item in "$@"; do
     if [[ -n "$LIMITE_EPOCH" ]] && (( $(date +%s) >= LIMITE_EPOCH )); then
       log "linha de corte ($ATE) atingida: nenhuma sessão nova"; exit 0
     fi
+    if parada_pedida; then log "parada pedida (--parar): nenhuma sessão nova"; exit 0; fi
     EXTRA=""
     if [[ "$AGENTE" == arquiteto ]]; then
       # ROADMAP é o arquivo com o prompt do arquiteto, lido inteiro da principal.
