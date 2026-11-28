@@ -65,3 +65,27 @@ Reverter é um `git revert` do commit deste ciclo.
 - desenvolvedor, testador e brain-escriba em Sonnet com effort `medium`, pelo frontmatter;
 - desenvolvedor e testador em Opus com effort `high` nas etapas cujo `Riscos:` traz autenticação ou autorização, valor monetário, migração destrutiva ou concorrência, e no redespacho de fatia que falhou;
 - revisores em Opus com o effort padrão (`high` nos settings).
+
+## 7. Medição e ajuste da tarde de 2026-11-28
+
+**[medido]** Custo por etapa, em unidades relativas de preço (tokens de cada sessão e subagente, com peso pelo preço de tabela de cada modelo):
+
+| Etapa | Desenvolvedor | Custo |
+|---|---|---|
+| 8 etapas da noite (front e servidor) | Sonnet medium | 14 a 36, média 27 |
+| servidor E18 (comum) | Sonnet medium | 34 |
+| servidor E20 (migração, concorrência) | Opus high | 31 |
+| front E18 (autenticação) | Opus high | 48 |
+| front E17 (escrita de dados) | Opus high | 69 |
+
+- Por fatia, o desenvolvedor custou de 13 a 16 em Opus high e de 2 a 7 em Sonnet medium.
+- O critério da seção 6 mandou 3 das 4 etapas da tarde para o Opus.
+- O orquestrador gastou de 80 a 130 rodadas por etapa (8 a 15 unidades). Dezenas delas foram só "Aguardo", acordadas por temporizadores de 20 min que continuavam armados depois da entrega ou que disparavam com o desenvolvedor ainda trabalhando: uma fatia leva de 20 a 40 min.
+
+**[usuário]** Ajuste aprovado:
+
+- Opus high só na fatia com `Fatia crítica: sim`, a que implementa regra de autenticação ou autorização ou cálculo de valor monetário. O testador de etapa vai em Opus high só quando o `Riscos:` traz um desses dois itens.
+- Migração, escrita destrutiva de dados e concorrência ficam em Sonnet, cobertos pela revisão final em Opus.
+- Espera: no máximo um temporizador armado, de 45 min para desenvolvedor e de 25 min para testador e revisora. O orquestrador para o temporizador com TaskStop quando a entrega chega. Notificação de temporizador já tratado não gera resposta com texto.
+
+**[a medir]** Custo médio por etapa de volta para perto de 30, e menos de 60 rodadas do orquestrador por etapa.

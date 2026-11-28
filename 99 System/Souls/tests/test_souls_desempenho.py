@@ -298,8 +298,17 @@ class TestEconomiaDeTokens(unittest.TestCase):
 
     def test_effort_high_nas_etapas_criticas(self):
         modelos = trecho("orquestrador", "**Modelos e contexto.**", "**Conferência de cada despacho.**")
-        self.assertRegex(modelos, r"(?s)autenticação ou autorização, cálculo de valor monetário, migração ou escrita "
-                                  r"destrutiva de dados ou concorrência.{0,80}em `opus` com effort `high`")
+        self.assertRegex(modelos, r"Só a fatia com `Fatia crítica: sim` vai num desenvolvedor em `opus` com effort `high`")
+        self.assertIn("Migração, escrita destrutiva de dados e concorrência ficam em `sonnet`", modelos)
+        plano = linha("orquestrador", "- O cabeçalho do plano traz `Riscos:`")
+        self.assertIn("`Fatia crítica: sim (<item>)`", plano)
+
+    def test_espera_nao_acorda_a_toa(self):
+        espera = linha("orquestrador", "**Espera com teto.**")
+        for trecho_ in ("no máximo um temporizador armado", "paro esse temporizador com TaskStop",
+                        "temporizador já parado"):
+            with self.subTest(trecho=trecho_):
+                self.assertIn(trecho_, espera)
 
     def test_contexto_enxuto(self):
         modelos = trecho("orquestrador", "**Modelos e contexto.**", "**Conferência de cada despacho.**")
