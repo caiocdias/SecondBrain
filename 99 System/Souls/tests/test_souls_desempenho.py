@@ -295,6 +295,11 @@ class TestEconomiaDeTokens(unittest.TestCase):
             with self.subTest(soul=soul, effort="medium"):
                 self.assertIn("\neffort: medium\n", (AGENTS / f"{soul}.md").read_text(encoding="utf-8"))
 
+    def test_effort_high_nas_etapas_criticas(self):
+        modelos = trecho("orquestrador", "**Modelos e contexto.**", "**Conferência de cada despacho.**")
+        self.assertRegex(modelos, r"(?s)autenticação ou autorização, cálculo de valor monetário, migração ou escrita "
+                                  r"destrutiva de dados ou concorrência.{0,80}effort `high`")
+
     def test_contexto_enxuto(self):
         modelos = trecho("orquestrador", "**Modelos e contexto.**", "**Conferência de cada despacho.**")
         for trecho_ in ("`etapa.md`", "nunca o roadmap inteiro", "até 15 linhas", "uma etapa por sessão",
