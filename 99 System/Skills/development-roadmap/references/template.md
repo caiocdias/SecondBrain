@@ -24,7 +24,7 @@ Para muitas etapas, agrupe o índice em blocos com uma linha de título entre as
 
 ## Como usar
 
-Inicie uma sessão limpa do Claude Code na raiz do repositório com `claude --agent orquestrador` e cole o "Prompt de execução". Ele executa até 3 etapas em sequência na branch `roadmap/<slug>`, cada uma planejada pelo plugin superpowers e executada pelas souls (subagentes do Second Brain), e para para revisão. No fim do lote, o orquestrador integra a branch na principal com merge local e deixa pronto o `git push origin <principal>`, que fica com você. Para não parar em cada pedido de permissão, libere antes os comandos de build/teste do projeto nas permissões do Claude Code.
+Inicie uma sessão limpa do Claude Code na raiz do repositório com `claude --agent orquestrador` e cole o "Prompt de execução". Ele executa 1 etapa por sessão (o limite do prompt, para o contexto não atravessar etapas) na branch `roadmap/<slug>`, planejada pelo plugin superpowers e executada pelas souls (subagentes do Second Brain), e para para revisão. No fim do lote, o orquestrador integra a branch na principal com merge local e deixa pronto o `git push origin <principal>`, que fica com você. Para não parar em cada pedido de permissão, libere antes os comandos de build/teste do projeto nas permissões do Claude Code.
 
 ## Objetivo
 
@@ -69,12 +69,11 @@ Vale para toda execução deste roadmap. O planejamento e a execução de cada e
 |---|---|---|
 | Orquestrador | `orquestrador` (a sessão principal, iniciada com `claude --agent orquestrador`) | este protocolo; atualiza tags e handoffs; roda a verificação mecânica dos testes |
 | Planejador | `orquestrador` | `superpowers:writing-plans` |
-| Implementador | `desenvolvedor`, um subagente por fatia do plano, em série | `superpowers:subagent-driven-development`, prompt implementer |
-| Testador | `testador`, subagente uma vez por etapa, no fim, e nas lacunas da revisão | testes, sem tocar em código de produção |
-| Revisor de plano | `revisor-arquitetura`, subagente novo, modelo mais capaz, nas etapas que mexem em decisão de arquitetura | revisão do plano antes da execução |
-| Revisor de fatia | `revisor-seguranca`, subagente novo por fatia, nas etapas de duas ou mais fatias | revisão da `subagent-driven-development` |
-| Revisor final | `revisor-seguranca`, subagente novo, modelo mais capaz | revisão final da `subagent-driven-development` |
-| Captura no brain | `brain-escriba` | publica a captura de atualização em `00 Inbox/` |
+| Implementador | `desenvolvedor` (sonnet), um subagente por fatia do plano, em série | `superpowers:subagent-driven-development`, prompt implementer |
+| Testador | `testador` (sonnet), uma vez por etapa, no fim, só quando o plano lista `Riscos:` | testes, sem tocar em código de produção |
+| Revisor de plano | `revisor-arquitetura` (opus), uma rodada, só nas etapas que criam ou contrariam ADR, quebram contrato público, fazem migração destrutiva, mudam fronteira de módulo ou trazem peça nova de runtime | revisão do plano antes da execução |
+| Revisor final | `revisor-seguranca` (opus), uma vez por etapa | revisão final da `subagent-driven-development` |
+| Captura no brain | `brain-escriba` (sonnet) | publica a captura de atualização em `00 Inbox/` |
 
 Souls: este protocolo exige `orquestrador`, `desenvolvedor`, `testador`, `revisor-seguranca` e `revisor-arquitetura`. Não há fallback: se a sessão não roda como `orquestrador` ou alguma dessas souls não está instalada, pare e diga ao usuário para configurar a máquina (skill `configurar-maquina`) ou iniciar com `claude --agent orquestrador`. O caminho inline (`superpowers:executing-plans`) não vale aqui.
 
@@ -115,7 +114,7 @@ Qualquer outra necessidade de intervenção é decidida pelo orquestrador pela o
 ```text
 Execute o roadmap <caminho/relativo/roadmap-slug.md> deste repositório seguindo a seção "Protocolo de execução" dele, com o plugin superpowers.
 
-Limite desta execução: no máximo 3 etapas concluídas.
+Limite desta execução: no máximo 1 etapa concluída (suba para 2 só quando for ficar longe; cada etapa a mais na mesma sessão custa bem mais tokens).
 
 1. Confira a pré-condição do protocolo: esta sessão roda como orquestrador e as souls desenvolvedor, testador, revisor-seguranca e revisor-arquitetura estão disponíveis; se não, pare e diga como resolver. Leia CLAUDE.md (e AGENTS.md, se existir) e, no roadmap, o cabeçalho inteiro, o protocolo e o índice. Se o CLAUDE.md exigir o Second Brain, confira a linha BRAIN: carregado no contexto e leia o hub. Rode git status e git branch -a.
 2. Se alguma etapa estiver #em-andamento, retome-a a partir do ledger do superpowers e do handoff; não recomece trabalho já commitado.

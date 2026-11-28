@@ -76,6 +76,22 @@ Atualização (2026-11-17): ciclo enxuto (**[usuário]** = decisão do usuário,
 - Acrescentado depois de uma revisão independente da mudança **[agente]**: etapa `#bloqueada` que deixou código na branch encerra o lote, e o merge leva só até a última etapa concluída, porque esse código não passou pelo testador de etapa nem pela revisão final.
 - A estimativa é de cerca de 2h35 por etapa, contra 3h10 da Medição 1 sem o travamento. É projeção; a próxima rodada medida confere.
 
+Atualização (2026-11-27): ciclo econômico, pedido pelo usuário para gastar menos do limite semanal, aceitando perder alguma qualidade **[usuário]**. A forma é **[agente]**. Fonte: Medição 2, com 25 sessões e 62 etapas. Detalhe em `99 System/Souls/DESIGN-economia.md`.
+- A Medição 2 não confirmou o ganho do ciclo enxuto: foram 3h02 por etapa, contra a projeção de 2h35.
+- O custo por etapa é de 113 milhões de tokens, 97% em leitura de cache.
+- A sessão principal do orquestrador chega a 966 mil tokens de contexto.
+- A checagem repetida da saída de comandos gastou 10,5% do total.
+- O que mudou:
+  - uma etapa por sessão;
+  - comandos em primeiro plano, com o timeout da ferramenta em 10 min;
+  - sem revisão de fatia, ficando só a revisão final;
+  - revisão de plano numa rodada, em que só Crítico bloqueia e não há re-revisão;
+  - testador só com `Riscos:`, com teto de 20 min;
+  - uma rodada de correção, com o Importante residual registrado como dívida;
+  - modelos por papel: sonnet no desenvolvedor e no testador, opus nos revisores;
+  - subagentes recebendo só a seção da etapa.
+- O que se perde: o defeito é pego mais tarde, e um Importante pode chegar à principal registrado. Na Medição 3, se os Críticos pegos depois da principal passarem de 1 em 10 etapas, volta a revisão por fatia nas etapas com `Riscos:`.
+
 ## Relações
 
 - [[Decidir pendências do usuário por entrevista com opção recomendada]]: a resposta sobre Souls veio de uma entrevista com opção recomendada.
@@ -89,3 +105,4 @@ Atualização (2026-11-17): ciclo enxuto (**[usuário]** = decisão do usuário,
 - 2026-11-17 — sessão curadora; design em 99 System/Souls/DESIGN-desempenho.md, a partir da medição de cerca de 20 sessões do orquestrador (4 a 17/11/2026): ondas com fila de integração, verificação da tarefa, lista fechada de risco e entrevista de abertura do lote.
 - 2026-11-17 — sessão curadora, a pedido do usuário, sobre a Medição 1 (99 System/Souls/MEDICOES-desempenho.md; transcrito da sessão 17d41971 do ZenyHotelManager-DesktopFront): causa do travamento de 2h39 e regra de espera com prazo nas souls `desenvolvedor`, `testador` e `orquestrador`.
 - 2026-11-17 — sessão curadora; design em 99 System/Souls/DESIGN-enxuto.md. Origem: recomendação de outro agente, trazida pelo usuário, avaliada contra os transcritos das sessões do orquestrador de 4 a 17/11/2026 e contra três textos da Anthropic citados no design. O design marca o que foi decisão do usuário e o que foi escolha do agente.
+- 2026-11-27 — sessão curadora, a pedido do usuário (otimizar tokens e revisar o ciclo enxuto); Medição 2 em 99 System/Souls/MEDICOES-desempenho.md, sobre 25 sessões do orquestrador do ZenyHotelManager e do ZenyHotelManager-DesktopFront (17 a 27/11/2026), e design em 99 System/Souls/DESIGN-economia.md.

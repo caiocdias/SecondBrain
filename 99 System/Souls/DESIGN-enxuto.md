@@ -2,6 +2,8 @@
 
 Status: aprovado pelo usuário em 2026-11-17, que delegou ao agente a forma final ("pode ser como você recomendar"). Substitui o ciclo de ondas de [`DESIGN-desempenho.md`](DESIGN-desempenho.md). O que os designs anteriores dizem sobre anatomia, travas, sincronização e testes das souls continua valendo. A fonte da verdade são as souls em `agents/`.
 
+> **Alterado em 2026-11-27** por [`DESIGN-economia.md`](DESIGN-economia.md): sem revisão de fatia, revisão de plano numa rodada, testador só com `Riscos:`, uma rodada de correção, modelos por papel e uma etapa por sessão. O contrato em fatias continua daqui.
+
 Marcadores: **[usuário]** indica decisão do usuário; **[agente]** indica escolha do agente que escreveu o design, revisável pelo usuário. Números sem marcador são medições dos transcritos de `~/.claude/projects/-home-caio-repos-ZenyHotelManager*` (4 a 17/11/2026).
 
 ## 1. Intenção

@@ -1,6 +1,7 @@
 """Fixa, no texto das souls, as regras do ciclo de execução que não podem sumir nem divergir.
 
-O ciclo em vigor é o de DESIGN-enxuto.md (contrato da etapa, fatias em série, avaliação no fim),
+O ciclo em vigor é o de DESIGN-economia.md (uma revisão final, revisão de plano numa rodada, testador só com
+`Riscos:`, uma correção, modelos por papel, uma etapa por sessão) sobre o contrato em fatias de DESIGN-enxuto.md,
 com a verificação da tarefa e a espera com prazo que vieram de DESIGN-desempenho.md."""
 import re
 import unittest
@@ -78,7 +79,7 @@ class TestContratoDaEtapa(unittest.TestCase):
 
     def test_plano_fora_do_formato_tem_regra_de_transicao(self):
         transicao = linha("orquestrador", "Plano fora deste formato")
-        for trecho_ in ("cada tarefa restante é uma fatia", "com revisão de fatia", "Worktree de tarefa ainda aberto",
+        for trecho_ in ("cada tarefa restante é uma fatia", "sem revisão de fatia", "Worktree de tarefa ainda aberto",
                         "vale este texto"):
             with self.subTest(trecho=trecho_):
                 self.assertIn(trecho_, transicao)
@@ -110,13 +111,13 @@ class TestRevisaoDeArquitetura(unittest.TestCase):
     def test_obrigatoria_em_lista_fechada_e_dispensada_fora_dela(self):
         passo = trecho("orquestrador", "**2. Revisão do plano.**", "**3. ")
         self.assertRegex(passo, r"(?is)obrigatória quando.{0,300}contrato público")
-        for trecho_ in ("persistência ou migração", "fronteira de módulo ou serviço", "peça nova de runtime", "dispensada"):
+        for trecho_ in ("migração destrutiva", "fronteira de módulo ou serviço", "peça nova de runtime", "dispensada"):
             with self.subTest(trecho=trecho_):
                 self.assertIn(trecho_, passo)
 
-    CRITERIO = ("cria ou contraria decisão de ADR ou ARCHITECTURE, muda contrato público (API, DTO, schema, "
-                "formato persistido), persistência ou migração, fronteira de módulo ou serviço, ou traz peça nova "
-                "de runtime (serviço, banco, framework)")
+    CRITERIO = ("cria ou contraria decisão de ADR ou ARCHITECTURE, quebra contrato público já publicado (remove ou "
+                "muda operação, campo ou formato persistido; acréscimo não conta), faz migração destrutiva, muda "
+                "fronteira de módulo ou serviço, ou traz peça nova de runtime (serviço, banco, framework)")
 
     def test_criterio_igual_no_orquestrador_e_na_revisora(self):
         for soul in ("orquestrador", "revisor-seguranca"):
@@ -134,6 +135,16 @@ class TestRevisaoDeArquitetura(unittest.TestCase):
         self.assertRegex(passo, r"(?is)dispensa indevida.{0,300}despacho o `revisor-arquitetura`")
         self.assertIn("antes da primeira `### Task`", passo)
 
+    def test_uma_rodada_sem_re_revisao(self):
+        passo = trecho("orquestrador", "**2. Revisão do plano.**", "**3. ")
+        for trecho_ in ("uma rodada só, sem re-revisão", "corrigido sem re-revisão", "Não retomo o revisor",
+                        "aprovado por decisão do usuário"):
+            with self.subTest(trecho=trecho_):
+                self.assertIn(trecho_, passo)
+        self.assertNotIn("no máximo 2 rodadas", passo)
+        self.assertIn("Só achado Crítico bloqueia", corpo("revisor-arquitetura"))
+        self.assertIn("não há re-revisão", corpo("revisor-arquitetura"))
+
 
 class TestCicloPorFatia(unittest.TestCase):
     def test_uma_fatia_por_vez_no_worktree_da_etapa(self):
@@ -142,16 +153,18 @@ class TestCicloPorFatia(unittest.TestCase):
         self.assertIn("worktree da etapa", passo)
         self.assertNotIn("-t<N>", corpo("orquestrador"))
 
-    def test_revisao_por_fatia_so_com_mais_de_uma(self):
+    def test_sem_revisao_de_fatia(self):
         passo = trecho("orquestrador", "**3. Ciclo por fatia.**", "**Conferência de cada despacho.**")
-        self.assertIn("Etapa de uma fatia só", passo)
-        self.assertRegex(passo, r"(?i)duas ou mais")
-        self.assertRegex(passo, r"(?i)no máximo 2 rodadas por fatia")
+        self.assertIn("Sem revisão de fatia, em toda etapa", passo)
         self.assertIn("`#bloqueada`", passo)
+        self.assertIn("em `opus`", passo)
+        self.assertNotIn("despacho a `revisor-seguranca` antes da fatia seguinte", passo)
+        self.assertNotIn("task-reviewer", corpo("revisor-seguranca"))
+        self.assertIn("Não há revisão de fatia", corpo("revisor-seguranca"))
 
     def test_superpowers_sobreposto_por_escrito(self):
         passo = trecho("orquestrador", "**3. Ciclo por fatia.**", "**Conferência de cada despacho.**")
-        for trecho_ in ("rodadas 4–5", "breaker", "despacho a `revisor-seguranca` antes da fatia seguinte",
+        for trecho_ in ("rodadas 1–5", "breaker", "never skip the task review",
                         "revisão na revisão final", "HEAD da branch no início da etapa"):
             with self.subTest(trecho=trecho_):
                 self.assertIn(trecho_, passo)
@@ -180,17 +193,19 @@ class TestFimDaEtapa(unittest.TestCase):
 
     def test_testador_e_revisao_final_em_paralelo(self):
         fim = trecho("orquestrador", "**5. Fim da etapa.**", "**6. Fechamento.**")
-        for trecho_ in ("ao mesmo tempo", "teto de 30 min", "contrato da etapa", "re-revisão escopada",
-                        "resíduo", "`#bloqueada`", "com o SHA"):
+        for trecho_ in ("ao mesmo tempo", "teto de 20 min", "contrato da etapa", "re-revisão escopada",
+                        "Resíduo", "`#bloqueada`", "com o SHA", "uma rodada só", 'Com `Riscos:` "nenhum", não há testador',
+                        "só roda quando a rodada corrigiu achado Crítico", "Importante aberto não bloqueia", "Dívida"):
             with self.subTest(trecho=trecho_):
                 self.assertIn(trecho_, fim)
         self.assertRegex(fim, r"(?i)com ou sem achados")
-        self.assertRegex(fim, r"(?i)no máximo 2 rodadas")
+        self.assertNotRegex(fim, r"(?i)no máximo 2 rodadas")
+        self.assertIn("no máximo duas vezes por etapa", linha("orquestrador", "**Gate de integração.**"))
 
     def test_garantias_do_fim_da_etapa(self):
         fim = trecho("orquestrador", "**5. Fim da etapa.**", "**6. Fechamento.**")
         for trecho_ in ("`code-reviewer.md`", "`MERGE_BASE..HEAD`", "corrige o **código**, nunca o teste",
-                        "check_test_integrity.py --base <MERGE_BASE>", "depois de cada rodada de correção",
+                        "check_test_integrity.py --base <MERGE_BASE>", "depois da rodada de correção",
                         "o testador corrige o próprio teste", "nunca ao desenvolvedor", "não se estaciona",
                         "testes ainda não revisados", "rodo de novo uma vez"):
             with self.subTest(trecho=trecho_):
@@ -212,9 +227,11 @@ class TestFimDaEtapa(unittest.TestCase):
         self.assertIn("verde, no HEAD revisado", corpo("revisor-seguranca"))
         self.assertRegex(corpo("revisor-seguranca"), r"(?i)reviso por inteiro os testes do testador")
 
-    def test_testador_tem_dois_casos_e_teto(self):
+    def test_testador_so_com_riscos_e_teto(self):
         c = corpo("testador")
         self.assertIn("uma vez por etapa", c)
+        self.assertIn("quando o plano lista `Riscos:`", c)
+        self.assertIn("20 min", c)
         self.assertIn("contrato da etapa", c)
         self.assertRegex(c, r"(?i)teto de tempo")
         self.assertIn("`date +%s`", c)
@@ -223,7 +240,7 @@ class TestFimDaEtapa(unittest.TestCase):
         c = corpo("revisor-seguranca")
         self.assertIn("verificação da tarefa", c)
         self.assertIn("gate do projeto", c)
-        self.assertRegex(c, r"(?i)revisão de fatia")
+        self.assertIn("Classifico como Crítico só", c)
 
 
 class TestDecisoes(unittest.TestCase):
@@ -260,6 +277,37 @@ class TestEsperaComPrazo(unittest.TestCase):
         for trecho_ in ("temporizador", "SendMessage", "TaskStop", "não é sinal de vida"):
             with self.subTest(trecho=trecho_):
                 self.assertIn(trecho_, espera)
+
+
+class TestEconomiaDeTokens(unittest.TestCase):
+    """Regras de DESIGN-economia.md, medidas em 25 sessões de 17 a 27/11/2026 (6,95 bilhões de tokens)."""
+
+    def test_modelos_por_papel(self):
+        modelos = trecho("orquestrador", "**Modelos e contexto.**", "**Conferência de cada despacho.**")
+        for trecho_ in ("`desenvolvedor` e `testador` em `sonnet`", "`revisor-arquitetura` em `opus`",
+                        "`brain-escriba` em `sonnet`"):
+            with self.subTest(trecho=trecho_):
+                self.assertIn(trecho_, modelos)
+        for soul, modelo in (("desenvolvedor", "sonnet"), ("testador", "sonnet"), ("revisor-seguranca", "opus"),
+                             ("revisor-arquitetura", "opus")):
+            with self.subTest(soul=soul):
+                self.assertIn(f"\nmodel: {modelo}\n", (AGENTS / f"{soul}.md").read_text(encoding="utf-8"))
+
+    def test_contexto_enxuto(self):
+        modelos = trecho("orquestrador", "**Modelos e contexto.**", "**Conferência de cada despacho.**")
+        for trecho_ in ("`etapa.md`", "nunca o roadmap inteiro", "até 15 linhas", "uma etapa por sessão",
+                        "~400 mil tokens"):
+            with self.subTest(trecho=trecho_):
+                self.assertIn(trecho_, modelos)
+
+    def test_sem_checagem_repetida_de_saida(self):
+        for soul in ("desenvolvedor", "testador"):
+            with self.subTest(soul=soul):
+                c = corpo(soul)
+                self.assertIn("600000", c)
+                self.assertIn("nunca uso `run_in_background`", c)
+                self.assertIn("sem consultar a saída no meio", c)
+                self.assertIn("até 15 linhas", c)
 
 
 if __name__ == "__main__":

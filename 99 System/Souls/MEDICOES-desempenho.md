@@ -128,3 +128,72 @@ ESPERAS LONGAS em segundo plano (fora do tempo ativo), total 2h39: testador «Te
 ```
 
 O paralelismo sai 1,42× em vez do 1,47× corrigido à mão, porque o script agora também tira as esperas curtas feitas depois da entrega. Nas sessões antigas o mesmo ajuste baixa o paralelismo para 1,00–1,05× e a fração de testador por tarefa fica entre 0,80 e 0,88.
+
+## Medição 2 — 2026-11-27, servidor e DesktopFront, ciclo enxuto
+
+Primeira rodada medida depois do ciclo enxuto (commit `33597f6` do vault, 17/11). Medida em 2026-11-27, à noite, numa sessão curadora, para o pedido de economia de tokens que gerou [`DESIGN-economia.md`](DESIGN-economia.md).
+
+### Sessões
+
+- **Incluídas:** 25 sessões do orquestrador entre 17/11 13:30 e 27/11, 9 do servidor e 16 do front, com 62 etapas. Duas delas estão nas pastas dos worktrees (`~/.claude/projects/-home-caio-repos-ZenyHotelManager-DesktopFront--claude-worktrees-*`).
+- **Fora da conta:** 5 sessões do arquiteto e 2 do orquestrador sem subagentes.
+- **Base:** os transcritos estão no WSL `Ubuntu-24.04`, instalado em 17/11. Por isso os de antes (como o `17d41971`) não existem mais, e a comparação de tokens com a Medição 1 usa só a saída e o número de chamadas.
+- **Método:** a soma de `message.usage` por `message.id`, com uma contagem por id, e o `medir_sessao.py` por um wrapper tolerante. Os scripts ficaram fora do vault.
+
+### Tempo, contra a §7 de `DESIGN-enxuto.md`
+
+| Critério | Medição 1 | Medição 2 | Alvo |
+|---|---|---|---|
+| Relógio por etapa | 3h10 | 3h02 (front 2h38, servidor 3h30) | ~2h35 |
+| Gates por etapa | 4,5 | 3,1 | 2–3 |
+| Fatias por etapa | — | 2,8 | 1–3 |
+| Esperas longas | 1 | 6 (5h21, com queda de energia; 2h39; 2h38; 55m; 54m; 44m) | 0 |
+| Contexto de pico do desenvolvedor | 399 mil | 508 mil (5 de 181 passaram de 400 mil) | < 400 mil |
+
+**Rodadas:**
+- revisão de plano: 2,44 em média, e 51 de 52 planos precisaram de pelo menos 2;
+- desenvolvedores: 87 de 181 (48%) receberam ao menos uma correção.
+
+### Tokens
+
+O total é de 6,95 bilhões: 97% leitura de cache, 161 milhões de escrita e 30 milhões de saída. A coluna "% custo" usa os pesos input 1, escrita 1,25 a 2, leitura 0,1 e saída 5.
+
+| Papel | Despachos | Tokens | % | % custo | Por despacho |
+|---|---|---|---|---|---|
+| desenvolvedor | 181 | 2.888M | 41,5 | 41,3 | 16,0M |
+| orquestrador (sessão principal) | 25 | 2.831M | 40,7 | 33,4 | 113M por sessão |
+| revisor-seguranca | 258 | 498M | 7,2 | 12,2 | 1,9M |
+| testador | 104 | 422M | 6,1 | 7,1 | 4,1M |
+| revisor-arquitetura | 52 | 291M | 4,2 | 5,2 | 5,6M |
+| brain-escriba | 36 | 23M | 0,3 | 0,7 | 0,6M |
+
+**Por etapa:** média de 113 milhões e mediana de 110. O front fica em 97 milhões, o M6 do servidor em 111 e o M7 do servidor em 158. A saída por etapa caiu de 0,84 para 0,49 milhão, e as chamadas, de 760 para 536.
+
+**Sessão principal:** o contexto cresce linearmente, sem compactar, até 966 mil tokens. A média é de 400 a 520 mil por chamada nas sessões longas.
+
+**Modelos:** 73% das chamadas foram em Opus, 25% em Sonnet e 2% em Fable.
+
+**Desperdício:**
+- **Checagem repetida da saída de comando: 728 milhões (10,5%).**
+  - Os desenvolvedores em Sonnet gastaram 432 milhões assim.
+  - O pior caso é a M7 E16, Task 2: 917 chamadas de `date; tail -2 lint.out`, que somam 301 milhões.
+- **Origem do contexto (estimativa):**
+  - saída do próprio agente reenviada: 27%;
+  - `cat`/`sed`/`head` pelo Bash: 22,6% (39% no desenvolvedor);
+  - contexto inicial: 15,8%;
+  - Read: 12,7%;
+  - relatórios de subagentes: 6,7%;
+  - logs de build: ~3,3%;
+  - skills: 1,2%.
+
+### Defeitos do `medir_sessao.py`
+
+- Quebra com uma linha JSON inválida de subagente.
+- O padrão do gate não reconhece `LOCALDOMAIN=" " … ./gradlew build`, por isso dá 0 gates no servidor desde 20/11.
+- Não lê as pastas de sessão dos worktrees.
+
+### Limites
+
+- A etapa e a fatia são atribuídas pela descrição do despacho, de modo aproximado.
+- A origem do contexto é uma estimativa por repartição.
+- Os achados Críticos e Importantes das revisões finais e as etapas `#bloqueada` não foram conferidos.
