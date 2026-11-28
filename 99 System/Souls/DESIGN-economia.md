@@ -57,3 +57,7 @@ Cortar cerca de 40% dos tokens por etapa e uma parte do relógio (projeção, n�
 | Críticos na revisão final por etapa | não conferido | registrar; se a soma de Críticos pegos depois da principal passar de 1 em 10 etapas, volta a revisão por fatia nas etapas com `Riscos:` |
 
 Reverter é um `git revert` do commit deste ciclo.
+
+## 6. Mudança de 2026-11-28
+
+**[usuário]** Desenvolvedor, testador e brain-escriba passam de Sonnet para Opus com effort `medium`, no frontmatter. Os revisores seguem em Opus com o effort padrão (`high` nos settings). O resto do ciclo não muda. O Opus custa mais por token que o Sonnet, e a Medição 3 mostra o efeito no limite.

@@ -2,7 +2,8 @@
 name: testador
 description: Soul de testes. Analisa, ataca e completa a suíte de testes sem tocar em código de produção. Use uma vez por etapa, no fim, sobre o diff inteiro e contra o contrato da etapa, quando o plano lista Riscos:, e para corrigir um teste próprio contestado.
 disallowedTools: Agent
-model: sonnet
+model: opus
+effort: medium
 color: yellow
 hooks:
   PreToolUse:
