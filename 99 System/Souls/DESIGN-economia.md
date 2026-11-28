@@ -60,4 +60,8 @@ Reverter é um `git revert` do commit deste ciclo.
 
 ## 6. Mudança de 2026-11-28
 
-**[usuário]** Desenvolvedor, testador e brain-escriba passam de Sonnet para Opus com effort `medium`, no frontmatter. Os revisores seguem em Opus com o effort padrão (`high` nos settings). O resto do ciclo não muda. O Opus custa mais por token que o Sonnet, e a Medição 3 mostra o efeito no limite.
+**[usuário]** No mesmo dia, depois de testar Opus medium em todos os papéis, o usuário pediu Sonnet onde o Opus gasta mais sem ganho de qualidade. Ficou assim:
+
+- desenvolvedor, testador e brain-escriba em Sonnet com effort `medium`, pelo frontmatter;
+- desenvolvedor e testador em Opus com effort `high` nas etapas cujo `Riscos:` traz autenticação ou autorização, valor monetário, migração destrutiva ou concorrência, e no redespacho de fatia que falhou;
+- revisores em Opus com o effort padrão (`high` nos settings).

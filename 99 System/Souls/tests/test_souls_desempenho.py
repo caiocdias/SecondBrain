@@ -157,7 +157,7 @@ class TestCicloPorFatia(unittest.TestCase):
         passo = trecho("orquestrador", "**3. Ciclo por fatia.**", "**Conferência de cada despacho.**")
         self.assertIn("Sem revisão de fatia, em toda etapa", passo)
         self.assertIn("`#bloqueada`", passo)
-        self.assertIn("com effort `high`", passo)
+        self.assertIn("em `opus` com effort `high`", passo)
         self.assertNotIn("despacho a `revisor-seguranca` antes da fatia seguinte", passo)
         self.assertNotIn("task-reviewer", corpo("revisor-seguranca"))
         self.assertIn("Não há revisão de fatia", corpo("revisor-seguranca"))
@@ -284,13 +284,14 @@ class TestEconomiaDeTokens(unittest.TestCase):
 
     def test_modelos_por_papel(self):
         modelos = trecho("orquestrador", "**Modelos e contexto.**", "**Conferência de cada despacho.**")
-        for trecho_ in ("`desenvolvedor`, `testador` e `brain-escriba` em `opus` com effort `medium`",
+        for trecho_ in ("`desenvolvedor`, `testador` e `brain-escriba` em `sonnet` com effort `medium`",
                         "`revisor-arquitetura` em `opus`"):
             with self.subTest(trecho=trecho_):
                 self.assertIn(trecho_, modelos)
-        for soul in ("desenvolvedor", "testador", "brain-escriba", "revisor-seguranca", "revisor-arquitetura"):
+        for soul, modelo in (("desenvolvedor", "sonnet"), ("testador", "sonnet"), ("brain-escriba", "sonnet"),
+                             ("revisor-seguranca", "opus"), ("revisor-arquitetura", "opus")):
             with self.subTest(soul=soul):
-                self.assertIn("\nmodel: opus\n", (AGENTS / f"{soul}.md").read_text(encoding="utf-8"))
+                self.assertIn(f"\nmodel: {modelo}\n", (AGENTS / f"{soul}.md").read_text(encoding="utf-8"))
         for soul in ("desenvolvedor", "testador", "brain-escriba"):
             with self.subTest(soul=soul, effort="medium"):
                 self.assertIn("\neffort: medium\n", (AGENTS / f"{soul}.md").read_text(encoding="utf-8"))
@@ -298,7 +299,7 @@ class TestEconomiaDeTokens(unittest.TestCase):
     def test_effort_high_nas_etapas_criticas(self):
         modelos = trecho("orquestrador", "**Modelos e contexto.**", "**Conferência de cada despacho.**")
         self.assertRegex(modelos, r"(?s)autenticação ou autorização, cálculo de valor monetário, migração ou escrita "
-                                  r"destrutiva de dados ou concorrência.{0,80}effort `high`")
+                                  r"destrutiva de dados ou concorrência.{0,80}em `opus` com effort `high`")
 
     def test_contexto_enxuto(self):
         modelos = trecho("orquestrador", "**Modelos e contexto.**", "**Conferência de cada despacho.**")

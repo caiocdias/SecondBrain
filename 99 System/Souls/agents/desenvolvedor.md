@@ -2,7 +2,7 @@
 name: desenvolvedor
 description: Soul de desenvolvimento. Implementa uma fatia do plano (uma tarefa do superpowers) com TDD seguindo o prompt implementer do superpowers. Use como implementador em superpowers:subagent-driven-development, inclusive nas rodadas de correção de código.
 disallowedTools: Agent
-model: opus
+model: sonnet
 effort: medium
 color: blue
 hooks:

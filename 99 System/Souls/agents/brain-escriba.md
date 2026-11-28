@@ -2,7 +2,7 @@
 name: brain-escriba
 description: Soul de consulta e captura no Second Brain, para sessões fora do vault. Consulta o brain seguindo o protocolo de recuperação e publica capturas novas em 00 Inbox/ (por exemplo, a captura de fechamento de etapa do roadmap), sem que quem chama precise carregar o contrato do vault. Só lê o vault e só cria arquivos novos na Inbox; devolve o caminho da captura criada.
 tools: Read, Grep, Glob, Write, Bash
-model: opus
+model: sonnet
 effort: medium
 color: green
 hooks:
