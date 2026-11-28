@@ -1,0 +1,123 @@
+"""Testa rodar_lotes.sh com um `claude` falso: prompt lido do roadmap, regras de parada, limite de uso e linha de corte."""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "agents" / "scripts" / "rodar_lotes.sh"
+
+ROADMAP = """# Roadmap — teste
+
+## Prompt de execução
+
+```text
+Execute o roadmap docs/r.md deste repositório.
+```
+
+## Índice de etapas
+"""
+
+# Cada chamada consome a primeira linha de `respostas`: concluida faz um commit na main.
+CLAUDE_FALSO = """#!/usr/bin/env bash
+dir="$(dirname "$0")"
+printf '%s\\n=====\\n' "$*" >> "$dir/prompts"
+r="$(head -1 "$dir/respostas")"; sed -i 1d "$dir/respostas"
+case "$r" in
+  concluida) git commit -q --allow-empty -m etapa; echo "feito"; echo "LOTE: concluida E01" ;;
+  limite) echo "Claude usage limit reached"; exit 1 ;;
+  mudo) echo "sem linha" ;;
+  *) echo "LOTE: $r -" ;;
+esac
+"""
+
+
+@unittest.skipUnless(shutil.which("flock") and shutil.which("git"), "precisa de flock e git (Linux)")
+class RodarLotesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.repo = self.tmp / "repo"
+        (self.repo / "docs").mkdir(parents=True)
+        for nome in ("r.md", "s.md"):
+            (self.repo / "docs" / nome).write_text(ROADMAP.replace("r.md", nome), encoding="utf-8")
+        g = ["git", "-C", str(self.repo)]
+        subprocess.run(g + ["init", "-q", "-b", "main"], check=True)
+        subprocess.run(g + ["-c", "user.name=t", "-c", "user.email=t@t", "add", "."], check=True)
+        subprocess.run(g + ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"], check=True)
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        falso = self.bin / "claude"
+        falso.write_text(CLAUDE_FALSO, encoding="utf-8")
+        falso.chmod(0o755)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def rodar(self, respostas, *args):
+        (self.bin / "respostas").write_text("\n".join(respostas) + "\n", encoding="utf-8")
+        env = dict(os.environ, CLAUDE_BIN=str(self.bin / "claude"), SOULS_LOTES_PAUSA_S="0",
+                   GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        cmd = ["bash", str(SCRIPT), "--logs", str(self.tmp / "logs"), *args]
+        return subprocess.run(cmd, env=env, capture_output=True, text=True)
+
+    def chamadas(self):
+        p = self.bin / "prompts"
+        return p.read_text(encoding="utf-8").count("=====") if p.exists() else 0
+
+    def test_prompt_vem_do_roadmap_com_a_nota(self):
+        r = self.rodar(["concluida"], str(self.repo), "docs/r.md")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        prompt = (self.bin / "prompts").read_text(encoding="utf-8")
+        self.assertIn("Execute o roadmap docs/r.md deste repositório.", prompt)
+        self.assertIn("Não use AskUserQuestion", prompt)
+        self.assertIn("--agent orquestrador", prompt)
+        self.assertIn("--permission-mode auto", prompt)
+
+    def test_concluida_repete_ate_n(self):
+        r = self.rodar(["concluida", "concluida", "concluida"], str(self.repo), "docs/r.md:2")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.chamadas(), 2)
+
+    def test_sem_etapa_passa_ao_proximo_roadmap(self):
+        r = self.rodar(["sem-etapa", "concluida"], str(self.repo), "docs/r.md:3", "docs/s.md:1")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("Execute o roadmap docs/s.md", (self.bin / "prompts").read_text(encoding="utf-8"))
+
+    def test_bloqueada_encerra(self):
+        r = self.rodar(["bloqueada", "concluida"], str(self.repo), "docs/r.md:3", "docs/s.md:1")
+        self.assertEqual(r.returncode, 6)
+        self.assertEqual(self.chamadas(), 1)
+
+    def test_limite_de_uso_espera_e_repete_sem_contar(self):
+        r = self.rodar(["limite", "concluida"], str(self.repo), "docs/r.md:1")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.chamadas(), 2)
+        self.assertIn("limite de uso", r.stdout)
+
+    def test_sem_linha_lote_e_sem_merge_encerra(self):
+        r = self.rodar(["mudo", "concluida"], str(self.repo), "docs/r.md:3")
+        self.assertEqual(r.returncode, 6)
+        self.assertEqual(self.chamadas(), 1)
+
+    def test_branch_do_roadmap_nao_integrada_vale(self):
+        g = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(g + ["checkout", "-q", "-b", "roadmap/r"], check=True)
+        (self.repo / "docs" / "r.md").write_text(ROADMAP.replace("Execute o roadmap", "Versão da branch:"), encoding="utf-8")
+        subprocess.run(g + ["commit", "-q", "-am", "recorte"], check=True)
+        subprocess.run(g + ["checkout", "-q", "main"], check=True)
+        r = self.rodar(["concluida"], str(self.repo), "docs/r.md")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        prompt = (self.bin / "prompts").read_text(encoding="utf-8")
+        self.assertIn("Versão da branch:", prompt)
+        self.assertIn("o estado do roadmap que vale é o dela", prompt)
+
+    def test_linha_de_corte_no_passado_nao_abre_sessao(self):
+        r = self.rodar(["concluida"], "--ate", "2000-01-01 00:00", str(self.repo), "docs/r.md")
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(self.chamadas(), 0)
+        self.assertIn("linha de corte", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
