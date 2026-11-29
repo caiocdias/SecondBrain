@@ -34,7 +34,11 @@ esac
 """
 
 
-@unittest.skipUnless(shutil.which("flock") and shutil.which("git"), "precisa de flock e git (Linux)")
+# No Windows, o bash do PATH do Git Bash; "bash" puro pode cair no bash.exe do WSL, em System32.
+BASH = shutil.which("bash")
+
+
+@unittest.skipUnless(BASH and shutil.which("git"), "precisa de bash e git (Linux ou Git Bash)")
 class RodarLotesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -55,12 +59,12 @@ class RodarLotesTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def rodar(self, respostas, *args):
+    def rodar(self, respostas, *args, **extra_env):
         (self.bin / "respostas").write_text("\n".join(respostas) + "\n", encoding="utf-8")
-        env = dict(os.environ, CLAUDE_BIN=str(self.bin / "claude"), SOULS_LOTES_PAUSA_S="0",
+        env = dict(os.environ, **extra_env, CLAUDE_BIN=str(self.bin / "claude"), SOULS_LOTES_PAUSA_S="0",
                    SCRIPT_LOTES=str(SCRIPT), LOGS_LOTES=str(self.tmp / "logs"),
                    GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        cmd = ["bash", str(SCRIPT), "--logs", str(self.tmp / "logs"), *args]
+        cmd = [BASH, str(SCRIPT), "--logs", str(self.tmp / "logs"), *args]
         return subprocess.run(cmd, env=env, capture_output=True, text=True)
 
     def chamadas(self):
@@ -165,7 +169,7 @@ class RodarLotesTest(unittest.TestCase):
         outro = self.tmp / "outro"
         outro.mkdir()
         (self.bin / "respostas").write_text("", encoding="utf-8")
-        subprocess.run(["bash", str(SCRIPT), "--logs", str(self.tmp / "logs"), "--parar", str(outro)], check=True)
+        subprocess.run([BASH, str(SCRIPT), "--logs", str(self.tmp / "logs"), "--parar", str(outro)], check=True)
         r = self.rodar(["concluida", "concluida"], str(self.repo), "docs/r.md:2")
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(self.chamadas(), 2)
@@ -178,6 +182,34 @@ class RodarLotesTest(unittest.TestCase):
         r = self.rodar(["concluida"], str(self.repo), "docs/r.md:1")
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(self.chamadas(), 1)
+
+    def test_instrucoes_vao_ao_prompt_de_cada_sessao(self):
+        arq = self.tmp / "instrucoes.md"
+        arq.write_text("Autorizo X nesta cadeia.\n", encoding="utf-8")
+        r = self.rodar(["concluida", "concluida"], "--instrucoes", str(arq), str(self.repo), "docs/r.md:2")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        partes = (self.bin / "prompts").read_text(encoding="utf-8").split("=====")
+        self.assertIn("Autorizo X nesta cadeia.", partes[0])
+        self.assertIn("Autorizo X nesta cadeia.", partes[1])
+
+    def test_trava_de_pasta_recusa_laco_vivo_e_assume_laco_morto(self):
+        trava = self.tmp / "logs" / ".repo.lockdir"
+        trava.mkdir(parents=True)
+        vivo = subprocess.Popen([BASH, "-c", "echo $$; exec sleep 30"], stdout=subprocess.PIPE, text=True)
+        try:
+            (trava / "pid").write_text(vivo.stdout.readline().strip(), encoding="utf-8")
+            r = self.rodar(["concluida"], str(self.repo), "docs/r.md:1", SOULS_LOTES_SEM_FLOCK="1")
+            self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+            self.assertEqual(self.chamadas(), 0)
+        finally:
+            vivo.kill()
+            vivo.wait()
+            vivo.stdout.close()
+        (trava / "pid").write_text("999999", encoding="utf-8")
+        r = self.rodar(["concluida"], str(self.repo), "docs/r.md:1", SOULS_LOTES_SEM_FLOCK="1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.chamadas(), 1)
+        self.assertFalse(trava.exists())
 
     def test_linha_de_corte_no_passado_nao_abre_sessao(self):
         r = self.rodar(["concluida"], "--ate", "2000-01-01 00:00", str(self.repo), "docs/r.md")

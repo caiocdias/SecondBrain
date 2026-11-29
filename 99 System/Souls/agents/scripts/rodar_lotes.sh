@@ -19,6 +19,11 @@
 #   --logs DIR                pasta dos logs (padrão: ~/.local/state/souls-lotes)
 #   --revisao-nao-para        etapa concluída com "Revisão humana: sim" não encerra: vai para
 #                             LOGS/REVISOES-PENDENTES.md, para o usuário revisar antes de implantar
+#   --instrucoes ARQUIVO      texto do usuário acrescentado ao prompt de cada sessão do orquestrador
+#                             (autorizações, notas do ambiente); relido a cada sessão, então pode ser editado
+#                             com o laço rodando
+#
+# Roda no Linux e no Git Bash do Windows (sem flock, a trava é uma pasta com o PID).
 #
 # Parada sem cortar etapa: rodar_lotes.sh --parar [REPO] cria LOGS/PARAR (todos os laços) ou
 # LOGS/PARAR-<nome do REPO> (só o desse repositório). O laço termina a sessão em andamento e encerra antes de
@@ -34,7 +39,7 @@
 #   limite de uso -> espera --pausa-cota e repete a sessão, sem contar para N.
 set -uo pipefail
 
-ATE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/souls-lotes" REVISAO_PARA=1 PARAR=0
+ATE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/souls-lotes" REVISAO_PARA=1 PARAR=0 INSTRUCOES=""
 INICIO_EPOCH="$(date +%s)"
 CLAUDE_BIN="${CLAUDE_BIN:-claude}"
 PAUSA_S="${SOULS_LOTES_PAUSA_S:-}"
@@ -49,6 +54,7 @@ while [[ $# -gt 0 ]]; do
     --logs) LOGS="$2"; shift 2 ;;
     --revisao-nao-para) REVISAO_PARA=0; shift ;;
     --parar) PARAR=1; shift ;;
+    --instrucoes) INSTRUCOES="$2"; shift 2 ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 0 ;;
     --*) echo "opção desconhecida: $1" >&2; exit 2 ;;
     *) break ;;
@@ -62,13 +68,29 @@ fi
 [[ $# -ge 2 ]] || { echo "uso: $0 [opções] REPO ROADMAP[:N] [...]" >&2; exit 2; }
 REPO="$(cd "$1" && pwd)" || exit 2; shift
 PAUSA_S="${PAUSA_S:-$((PAUSA_MIN * 60))}"
+if [[ -n "$INSTRUCOES" ]]; then
+  [[ -r "$INSTRUCOES" ]] || { echo "--instrucoes: não consigo ler $INSTRUCOES" >&2; exit 2; }
+  INSTRUCOES="$(cd "$(dirname "$INSTRUCOES")" && pwd)/$(basename "$INSTRUCOES")"
+fi
 LIMITE_EPOCH=""
 if [[ -n "$ATE" ]]; then LIMITE_EPOCH="$(date -d "$ATE" +%s)" || { echo "--ate inválido: $ATE" >&2; exit 2; }; fi
 mkdir -p "$LOGS"
 
 # Um laço por repositório de cada vez.
-exec 9>"$LOGS/.$(basename "$REPO").lock"
-flock -n 9 || { echo "já há um rodar_lotes.sh neste repositório" >&2; exit 3; }
+if [[ -z "${SOULS_LOTES_SEM_FLOCK:-}" ]] && command -v flock >/dev/null; then
+  exec 9>"$LOGS/.$(basename "$REPO").lock"
+  flock -n 9 || { echo "já há um rodar_lotes.sh neste repositório" >&2; exit 3; }
+else
+  TRAVA="$LOGS/.$(basename "$REPO").lockdir"
+  if ! mkdir "$TRAVA" 2>/dev/null; then
+    DONO="$(cat "$TRAVA/pid" 2>/dev/null)"
+    if [[ -n "$DONO" ]] && kill -0 "$DONO" 2>/dev/null; then echo "já há um rodar_lotes.sh neste repositório" >&2; exit 3; fi
+    rm -rf "$TRAVA"; mkdir "$TRAVA" || exit 3   # trava de um laço que morreu sem limpar
+  fi
+  echo $$ > "$TRAVA/pid"
+  trap 'rm -rf "$TRAVA"' EXIT
+  trap 'exit 130' INT TERM HUP
+fi
 
 log() { echo "[$(date '+%F %T')] $*"; }
 
@@ -128,13 +150,17 @@ for item in "$@"; do
         EXTRA=$'\n\n'"A branch $REF tem trabalho ainda não integrado na $PRINCIPAL: o estado do roadmap que vale é o dela (git show $REF:$ROADMAP), não o da $PRINCIPAL. Continue nela, como o protocolo manda."
       fi
       NOTA_SESSAO="$NOTA"
+      if [[ -n "$INSTRUCOES" ]]; then
+        EXTRA+=$'\n\n'"$(cat "$INSTRUCOES")"
+      fi
     fi
     ANTES="$(git -C "$REPO" rev-parse "$PRINCIPAL")"
     SAIDA="$LOGS/$(basename "$REPO")-$AGENTE-$(basename "$ROADMAP" .md)-$(date +%Y%m%d-%H%M%S).log"
     ARGS=(-p "$PROMPT"$'\n\n'"$NOTA_SESSAO$EXTRA" --agent "$AGENTE" --permission-mode "$PERMISSOES")
     [[ -n "$MODELO" ]] && ARGS+=(--model "$MODELO")
     log "sessão $((feitas + 1))/$N: $ROADMAP (log: $SAIDA)"
-    (cd "$REPO" && "$CLAUDE_BIN" "${ARGS[@]}") >"$SAIDA" 2>&1
+    # MSYS_NO_PATHCONV: no Git Bash, impede que o prompt seja lido como caminho e convertido.
+    (cd "$REPO" && MSYS_NO_PATHCONV=1 "$CLAUDE_BIN" "${ARGS[@]}") >"$SAIDA" 2>&1
     rc=$?
     ESTADO="$(grep -oE '^LOTE: [a-z-]+' "$SAIDA" | tail -1 | cut -d' ' -f2)"
     DEPOIS="$(git -C "$REPO" rev-parse "$PRINCIPAL")"
