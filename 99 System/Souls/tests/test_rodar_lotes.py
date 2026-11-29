@@ -22,7 +22,7 @@ Execute o roadmap docs/r.md deste repositório.
 # Cada chamada consome a primeira linha de `respostas`: concluida faz um commit na main.
 CLAUDE_FALSO = """#!/usr/bin/env bash
 dir="$(dirname "$0")"
-printf '%s\\n=====\\n' "$*" >> "$dir/prompts"
+{ printf '%s\\n' "$*"; cat; printf '\\n=====\\n'; } >> "$dir/prompts"
 r="$(head -1 "$dir/respostas")"; sed -i 1d "$dir/respostas"
 case "$r" in
   concluida) git commit -q --allow-empty -m etapa; echo "feito"; echo "LOTE: concluida E01" ;;
@@ -79,6 +79,8 @@ class RodarLotesTest(unittest.TestCase):
         self.assertIn("Não use AskUserQuestion", prompt)
         self.assertIn("--agent orquestrador", prompt)
         self.assertIn("--permission-mode auto", prompt)
+        # O prompt vai pela entrada padrão, não como argumento (no Git Bash, argumento pode virar caminho).
+        self.assertNotIn("Execute o roadmap", prompt.splitlines()[0])
 
     def test_concluida_repete_ate_n(self):
         r = self.rodar(["concluida", "concluida", "concluida"], str(self.repo), "docs/r.md:2")

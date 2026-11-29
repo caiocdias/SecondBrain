@@ -156,11 +156,12 @@ for item in "$@"; do
     fi
     ANTES="$(git -C "$REPO" rev-parse "$PRINCIPAL")"
     SAIDA="$LOGS/$(basename "$REPO")-$AGENTE-$(basename "$ROADMAP" .md)-$(date +%Y%m%d-%H%M%S).log"
-    ARGS=(-p "$PROMPT"$'\n\n'"$NOTA_SESSAO$EXTRA" --agent "$AGENTE" --permission-mode "$PERMISSOES")
+    ARGS=(-p --agent "$AGENTE" --permission-mode "$PERMISSOES")
     [[ -n "$MODELO" ]] && ARGS+=(--model "$MODELO")
     log "sessão $((feitas + 1))/$N: $ROADMAP (log: $SAIDA)"
-    # MSYS_NO_PATHCONV: no Git Bash, impede que o prompt seja lido como caminho e convertido.
-    (cd "$REPO" && MSYS_NO_PATHCONV=1 "$CLAUDE_BIN" "${ARGS[@]}") >"$SAIDA" 2>&1
+    # O prompt vai pela entrada padrão: no Git Bash, um argumento pode ser convertido como caminho, e
+    # MSYS_NO_PATHCONV não serve, porque chegaria aos hooks e quebraria os caminhos deles.
+    printf '%s\n\n%s%s' "$PROMPT" "$NOTA_SESSAO" "$EXTRA" | (cd "$REPO" && "$CLAUDE_BIN" "${ARGS[@]}") >"$SAIDA" 2>&1
     rc=$?
     ESTADO="$(grep -oE '^LOTE: [a-z-]+' "$SAIDA" | tail -1 | cut -d' ' -f2)"
     DEPOIS="$(git -C "$REPO" rev-parse "$PRINCIPAL")"
