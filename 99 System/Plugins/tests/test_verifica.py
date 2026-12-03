@@ -34,8 +34,8 @@ class RepoTemporario(unittest.TestCase):
         (self.repo / ".claude").mkdir(exist_ok=True)
         (self.repo / ".claude" / "verificacao.json").write_text(json.dumps(cfg), encoding="utf-8")
 
-    def hook(self, script, entrada):
-        r = subprocess.run(["python3", "-I", str(SCRIPTS / script)], input=json.dumps(entrada),
+    def hook(self, script, entrada, *args):
+        r = subprocess.run(["python3", "-I", str(SCRIPTS / script), *args], input=json.dumps(entrada),
                            capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
@@ -43,12 +43,26 @@ class RepoTemporario(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("git"), "precisa de git")
 class VerificaTest(RepoTemporario):
-    def stop(self, ativo=False):
+    def stop(self, ativo=False, editou=True):
+        if editou:
+            self.hook("verifica.py", {"cwd": str(self.repo), "hook_event_name": "PostToolUse", "tool_name": "Edit"},
+                      "marca")
         return self.hook("verifica.py", {"cwd": str(self.repo), "stop_hook_active": ativo, "hook_event_name": "Stop"})
 
     def contagem(self):
         arq = self.repo / "conta.txt"
         return len(arq.read_text(encoding="utf-8").splitlines()) if arq.exists() else 0
+
+    def test_sem_edicao_no_turno_nao_roda(self):
+        self.configurar(rapida="echo x >> conta.txt", gate="true")
+        self.assertEqual(self.stop(editou=False), "")
+        self.assertEqual(self.contagem(), 0)
+
+    def test_estado_corrompido_nao_desliga_o_hook(self):
+        self.configurar(rapida=CEM_LINHAS, gate="true")
+        git_dir = self.repo / ".git"
+        (git_dir / "dev-verificacao.json").write_text("{corrompido", encoding="utf-8")
+        self.assertIn("block", self.stop())
 
     def test_sem_config_nao_faz_nada(self):
         self.assertEqual(self.stop(), "")
@@ -105,6 +119,14 @@ class FiltraSaidaTest(RepoTemporario):
         novo = json.loads(self.pre("  ./gradlew build --info"))["hookSpecificOutput"]["updatedInput"]["command"]
         self.assertIn("./gradlew build --info", novo)
         self.assertIn("tail -n 60", novo)
+
+    def test_reescrita_preserva_os_outros_campos(self):
+        self.configurar(rapida="./gradlew test", gate="./gradlew build")
+        entrada = {"cwd": str(self.repo), "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                   "tool_input": {"command": "./gradlew build", "timeout": 600000, "description": "gate"}}
+        novo = json.loads(self.hook("filtra_saida.py", entrada))["hookSpecificOutput"]["updatedInput"]
+        self.assertEqual(novo["timeout"], 600000)
+        self.assertEqual(novo["description"], "gate")
 
     def test_outro_comando_passa_intacto(self):
         self.configurar(rapida="./gradlew test", gate="./gradlew build")

@@ -17,10 +17,13 @@ import os
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 TIMEOUT_S = 8
 AVISO = "sincroniza-vault-aviso"
+TRAVA = "sincroniza-vault.lock"
+TRAVA_VELHA_S = 300
 
 
 def achar_vault() -> Path | None:
@@ -64,25 +67,48 @@ def inicio(vault: Path) -> str | None:
 
 
 def fim(vault: Path) -> None:
+    """Commit de tudo, pull --rebase e push, com uma trava própria para o fim inteiro: o index.lock do git
+    só vale durante cada comando, e duas sessões terminando juntas se atropelariam entre eles."""
     gd = git_dir(vault)
-    if (gd / "index.lock").exists():
-        return
-    git(vault, "add", "-A")
-    if git(vault, "diff", "--cached", "--quiet").returncode == 0:
-        return
-    quando = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    git(vault, "commit", "-q", "-m", f"Sincronização automática {socket.gethostname()} {quando}")
+    trava = gd / TRAVA
+    if trava.exists() and time.time() - trava.stat().st_mtime > TRAVA_VELHA_S:
+        trava.unlink(missing_ok=True)  # sobra de uma sincronização que morreu no meio
     try:
-        r = git(vault, "pull", "--rebase", "-q")
-        if r.returncode != 0:
-            git(vault, "rebase", "--abort")
-            gravar_aviso(gd, f"o commit automático não foi publicado (conflito no pull): {primeira_linha(r)}")
-            return
-        r = git(vault, "push", "-q")
-        if r.returncode != 0:
-            gravar_aviso(gd, f"o push automático do vault falhou: {primeira_linha(r)}")
+        fd = os.open(trava, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return
+    os.write(fd, str(os.getpid()).encode())
+    os.close(fd)
+    try:
+        sincronizar(vault, gd)
     except subprocess.TimeoutExpired:
         gravar_aviso(gd, "a sincronização do fim da sessão estourou o tempo")
+    finally:
+        trava.unlink(missing_ok=True)
+
+
+def sincronizar(vault: Path, gd: Path) -> None:
+    if (gd / "index.lock").exists() or (gd / "rebase-merge").exists() or (gd / "rebase-apply").exists():
+        return
+    git(vault, "add", "-A")
+    if git(vault, "diff", "--cached", "--quiet").returncode != 0:
+        quando = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        r = git(vault, "commit", "-q", "-m", f"Sincronização automática {socket.gethostname()} {quando}")
+        if r.returncode != 0:
+            gravar_aviso(gd, f"o commit automático do vault falhou: {primeira_linha(r)}")
+            return
+    # Também publica commits de sessões anteriores cujo push falhou (sem rede, por exemplo).
+    r = git(vault, "pull", "--rebase", "-q")
+    if r.returncode != 0:
+        if (gd / "rebase-merge").exists() or (gd / "rebase-apply").exists():
+            git(vault, "rebase", "--abort")  # o rebase é deste processo: não havia nenhum no começo
+        gravar_aviso(gd, f"o commit automático não foi publicado (pull falhou): {primeira_linha(r)}")
+        return
+    if not git(vault, "rev-list", "@{u}..HEAD").stdout.strip():
+        return
+    r = git(vault, "push", "-q")
+    if r.returncode != 0:
+        gravar_aviso(gd, f"o push automático do vault falhou: {primeira_linha(r)}")
 
 
 def gravar_aviso(gd: Path, texto: str) -> None:

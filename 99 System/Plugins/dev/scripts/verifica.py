@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Hook Stop do plugin dev: roda a verificação rápida do repositório quando o código mudou.
+"""Hook Stop do plugin dev: roda a verificação rápida do repositório quando o agente editou código.
+
+Uso: verifica.py marca   # PostToolUse de Write|Edit|MultiEdit|NotebookEdit: anota que o turno editou
+     verifica.py         # Stop: roda a verificação, se houve edição anotada desde o último Stop
 
 Lê o JSON do hook na entrada padrão. Sem repositório git ou sem .claude/verificacao.json, não faz nada.
-Pula quando a árvore de trabalho (rastreados e não rastreados, respeitando o .gitignore) é a mesma da
+Turno sem edição do agente (por exemplo, uma pergunta com código do usuário pela metade) não roda nada.
+Pula também quando a árvore de trabalho (rastreados e não rastreados, respeitando o .gitignore) é a mesma da
 última passagem verde, quando só arquivos .md mudaram desde ela ou depois de 2 falhas na mesma árvore.
 Em falha ou tempo esgotado, bloqueia o fim do turno com as últimas 60 linhas da saída.
 Estado em <git-dir>/dev-verificacao.json. Sai sempre com 0.
@@ -21,6 +25,7 @@ from _comum import bash, git, ler_config  # noqa: E402
 
 LINHAS = 60
 TENTATIVAS = 2
+MARCA = "dev-verificacao-editou"
 
 
 def arvore_atual(topo: Path) -> str:
@@ -67,7 +72,16 @@ def rodar(cmd: str, topo: Path, timeout_s: int) -> tuple[bool, str]:
     return rc == 0, cauda
 
 
-def main(entrada: str) -> tuple[int, str]:
+def ler_estado(arq: Path) -> dict:
+    """Estado salvo; arquivo ausente ou corrompido vale como vazio, para não desligar o hook."""
+    try:
+        estado = json.loads(arq.read_text(encoding="utf-8"))
+        return estado if isinstance(estado, dict) and isinstance(estado.get("tentativas", {}), dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def main(entrada: str, modo: str = "") -> tuple[int, str]:
     try:
         dados = json.loads(entrada or "{}")
         achado = ler_config(dados.get("cwd") or os.getcwd())
@@ -75,8 +89,15 @@ def main(entrada: str) -> tuple[int, str]:
             return 0, ""
         topo, cfg = achado
         git_dir = Path(git(topo, "rev-parse", "--absolute-git-dir").stdout.strip())
+        marca = git_dir / MARCA
+        if modo == "marca":
+            marca.write_text("", encoding="utf-8")
+            return 0, ""
+        if not marca.exists():
+            return 0, ""
+        marca.unlink()
         arq_estado = git_dir / "dev-verificacao.json"
-        estado = json.loads(arq_estado.read_text(encoding="utf-8")) if arq_estado.exists() else {}
+        estado = ler_estado(arq_estado)
         tentativas = estado.setdefault("tentativas", {})
         arvore = arvore_atual(topo)
         verde = estado.get("verde")
@@ -101,7 +122,7 @@ def main(entrada: str) -> tuple[int, str]:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    codigo, texto = main(sys.stdin.read())
+    codigo, texto = main(sys.stdin.read(), sys.argv[1] if len(sys.argv) > 1 else "")
     if texto:
         print(texto)
     sys.exit(codigo)

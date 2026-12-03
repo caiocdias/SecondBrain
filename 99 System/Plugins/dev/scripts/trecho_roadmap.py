@@ -22,7 +22,8 @@ from check_roadmap import CANONICAL_TAGS, Report, heading_tags, parse_index, par
 
 CABECALHO_ANTIGO = re.compile(r"^##\s+(protocolo de execu|prompt de execu|execution protocol|execution prompt)", re.I)
 RISCO_CAMPO = re.compile(r"^\s*\*\*risco cr[íi]tico:?\*\*:?\s*(sim|n[ãa]o)", re.I)
-RISCO_PALAVRAS = re.compile(r"autentica|autoriza|pagamento|valor monet|monet[áa]ri|cobran[çc]a|tarifa", re.I)
+# Só os gatilhos do critério de risco crítico; vocabulário do domínio (tarifa, cobrança) não conta.
+RISCO_PALAVRAS = re.compile(r"autentica|autoriza|pagamento|valor monet", re.I)
 HANDOFF = ["handoff", "evidências", "evidencias", "evidence"]
 
 
@@ -63,7 +64,11 @@ def risco(stage):
         m = RISCO_CAMPO.match(line)
         if m:
             return "sim" if m.group(1).lower() == "sim" else "não"
-    return "sim" if RISCO_PALAVRAS.search("\n".join(corpo)) else "não"
+    texto = "\n".join(corpo)
+    handoff = section_text(stage, HANDOFF)  # notas de outras sessões não descrevem o que a etapa implementa
+    if handoff:
+        texto = texto.replace(handoff, "")
+    return "sim" if RISCO_PALAVRAS.search(texto) else "não"
 
 
 def main(argv):

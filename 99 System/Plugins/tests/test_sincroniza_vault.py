@@ -107,6 +107,43 @@ class SincronizaVaultTest(unittest.TestCase):
         self.assertIn("VAULT:", saida)
         self.assertIn("pull", saida)
 
+    def git_dir(self, repo):
+        return Path(git(repo, "rev-parse", "--absolute-git-dir").strip())
+
+    def test_fim_com_outra_sincronizacao_em_andamento_nao_faz_nada(self):
+        (self.b / "outra.md").write_text("y\n", encoding="utf-8")
+        (self.git_dir(self.b) / "sincroniza-vault.lock").write_text("123", encoding="utf-8")
+        head = git(self.b, "rev-parse", "HEAD")
+        self.rodar("fim", self.b)
+        self.assertEqual(git(self.b, "rev-parse", "HEAD"), head)
+
+    def test_lock_de_sincronizacao_abandonado_e_ignorado(self):
+        (self.b / "outra.md").write_text("y\n", encoding="utf-8")
+        trava = self.git_dir(self.b) / "sincroniza-vault.lock"
+        trava.write_text("123", encoding="utf-8")
+        os.utime(trava, (1, 1))
+        self.rodar("fim", self.b)
+        self.assertIn("Sincronização automática", git(self.b, "log", "origin/main", "-1", "--format=%s"))
+        self.assertFalse(trava.exists())
+
+    def test_fim_com_rebase_alheio_em_andamento_nao_mexe(self):
+        (self.b / "outra.md").write_text("y\n", encoding="utf-8")
+        rebase = self.git_dir(self.b) / "rebase-merge"
+        rebase.mkdir()
+        head = git(self.b, "rev-parse", "HEAD")
+        self.rodar("fim", self.b)
+        self.assertTrue(rebase.exists())
+        self.assertEqual(git(self.b, "rev-parse", "HEAD"), head)
+
+    def test_commit_que_nao_foi_publicado_e_reenviado_no_fim_seguinte(self):
+        git(self.b, "remote", "set-url", "origin", str(self.tmp / "nao-existe.git"))
+        (self.b / "outra.md").write_text("y\n", encoding="utf-8")
+        self.rodar("fim", self.b)
+        git(self.b, "remote", "set-url", "origin", str(self.remoto))
+        self.rodar("fim", self.b)
+        remoto = git(self.remoto, "log", "main", "-1", "--format=%s")
+        self.assertIn("Sincronização automática", remoto)
+
 
 if __name__ == "__main__":
     unittest.main()

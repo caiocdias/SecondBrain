@@ -11,8 +11,8 @@ Não cita o brain em nenhum arquivo, para ser seguro em repositórios confidenci
 | skill `etapa` (`/dev:etapa <roadmap>`) | Executa uma etapa de roadmap de ponta a ponta numa sessão: plano curto no handoff, TDD, verificação, gate, auditoria dos testes, uma revisão independente e merge local. Termina com `LOTE: <estado> <etapa>`. |
 | skill `roadmap` | Cria e atualiza roadmaps (template em `skills/roadmap/references/`). |
 | agente `revisor` | Revisão final só de leitura (Opus, effort medium): correção contra a spec, segurança, supply chain, ADRs e integridade dos testes; até 10 achados e veredito. |
-| hook `Stop` → `scripts/verifica.py` | Roda a verificação rápida do `.claude/verificacao.json` do repositório quando o código mudou desde a última passagem verde; em falha, bloqueia o fim do turno com as últimas 60 linhas. |
-| hook `PreToolUse` → `scripts/filtra_saida.py` | Corta a saída dos comandos de build e teste declarados no `.claude/verificacao.json` nas últimas 60 linhas, guardando a saída completa num arquivo temporário. |
+| hooks `PostToolUse` (edição) e `Stop` → `scripts/verifica.py` | Num turno em que o agente editou arquivos, roda a verificação rápida do `.claude/verificacao.json` do repositório se a árvore mudou desde a última passagem verde; em falha, bloqueia o fim do turno com as últimas 60 linhas (no máximo 2 vezes na mesma árvore). Turno sem edição do agente não roda nada. |
+| hook `PreToolUse` → `scripts/filtra_saida.py` | Corta a saída dos comandos de build e teste declarados no `.claude/verificacao.json` nas últimas 60 linhas, guardando a saída completa num arquivo temporário. O comando reescrito começa com `LOG=…`, então regras de permissão do tipo `Bash(./gradlew test:*)` deixam de casar com ele: em sessão interativa sem modo automático, pode aparecer um pedido de permissão. |
 | `scripts/checa_testes.py` | Aponta teste removido, asserção removida e skip adicionado num diff. |
 | `scripts/trecho_roadmap.py` | Imprime só o trecho do roadmap que a etapa precisa ler; `--risco` diz se a etapa é de risco crítico. |
 | `scripts/check_roadmap.py` | Verificador estrutural de roadmaps. |

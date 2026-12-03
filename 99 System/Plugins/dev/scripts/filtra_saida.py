@@ -18,7 +18,8 @@ MOLDE = 'LOG="$(mktemp)"; {{ {cmd} ; }} >"$LOG" 2>&1; rc=$?; tail -n 60 "$LOG"; 
 def main(entrada: str) -> tuple[int, str]:
     try:
         dados = json.loads(entrada or "{}")
-        cmd = (dados.get("tool_input") or {}).get("command", "")
+        entrada_ferramenta = dados.get("tool_input") or {}
+        cmd = entrada_ferramenta.get("command", "")
         achado = ler_config(dados.get("cwd") or os.getcwd())
         if not cmd or achado is None:
             return 0, ""
@@ -26,9 +27,10 @@ def main(entrada: str) -> tuple[int, str]:
         prefixos = [p for p in [cfg.get("rapida"), cfg.get("gate"), *cfg.get("filtrar", [])] if p]
         if not any(cmd.strip().startswith(p.strip()) for p in prefixos):
             return 0, ""
-        novo = MOLDE.format(cmd=cmd.strip())
+        # updatedInput substitui a entrada inteira: timeout, description e o resto precisam ir junto.
+        novo = {**entrada_ferramenta, "command": MOLDE.format(cmd=cmd.strip())}
         return 0, json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                                     "updatedInput": {"command": novo}}}, ensure_ascii=False)
+                                                     "updatedInput": novo}}, ensure_ascii=False)
     except Exception:  # noqa: BLE001 - hook nunca derruba a sessão
         return 0, ""
 

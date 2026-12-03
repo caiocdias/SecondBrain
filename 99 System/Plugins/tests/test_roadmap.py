@@ -140,6 +140,14 @@ class TrechoRoadmapTest(unittest.TestCase):
     def test_sem_risco(self):
         self.assertEqual(rodar(TRECHO, roadmap(TRES), "--risco"), (0, "não\n"))
 
+    def test_vocabulario_do_dominio_nao_e_risco(self):
+        texto = roadmap(TRES).replace("fazer E02.", "fazer E02: cadastro de tarifas e cobrança de diárias.")
+        self.assertEqual(rodar(TRECHO, texto, "--risco"), (0, "não\n"))
+
+    def test_palavra_chave_no_handoff_nao_conta(self):
+        etapas = [("E01", "#concluida", ""), ("E02", "#pendente", "E01", "", "revisar a autorização depois")]
+        self.assertEqual(rodar(TRECHO, roadmap(etapas), "--risco"), (0, "não\n"))
+
     def test_sem_etapa_sai_3(self):
         etapas = [("E01", "#concluida", ""), ("E02", "#bloqueada", "E01")]
         rc, saida = rodar(TRECHO, roadmap(etapas))
