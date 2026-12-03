@@ -73,7 +73,7 @@ Módulos:
 
 ## Atualização por capturas
 
-Decisão do usuário (2026-10-22). Sessões no repositório são agentes externos do vault: não editam estas notas. No fechamento de cada etapa que muda algo descrito no brain, inclusive o estado, o orquestrador do lote publica em `00 Inbox/` a captura `ZenyHotelManager - atualização <slug> Eyy` com o texto novo ou alterado, dizendo qual nota de tema ele afeta. Módulos novos (housekeeping, fiscal, pos etc.) ganham nota `ZenyHotelManager - Módulo <nome>`. O hook lista as capturas pendentes do projeto; leia-as, pois valem sobre estas notas quando tratam do mesmo assunto. O curador as integra nas notas de tema e no Estado deste hub.
+Decisão do usuário (2026-10-22). Sessões no repositório são agentes externos do vault: não editam estas notas. No fechamento de cada etapa que muda algo descrito no brain, inclusive o estado, o orquestrador do lote publica em `00 Inbox/` a captura `ZenyHotelManager - atualização <slug> Eyy` com o texto novo ou alterado, dizendo qual nota de tema ele afeta. Módulos novos (housekeeping, fiscal, pos etc.) ganham nota `ZenyHotelManager - Módulo <nome>`. O hook lista as capturas pendentes do projeto; leia-as, pois valem sobre estas notas quando tratam do mesmo assunto. O curador as integra nas notas de tema e no Estado deste hub. Decisão do usuário (2026-11-17): o desenvolvimento segue em outra máquina a partir da `main`; em conflito de informação, as capturas vindas dela valem sobre o que estas notas trazem das branches locais antigas (M6 E18 e E01), que não foi retirado.
 
 ## Próximos passos
 
@@ -87,12 +87,13 @@ Decisão do usuário (2026-10-22). Sessões no repositório são agentes externo
 - DNS do WSL (`search Home 8.8.8.8`): corrigir o resolvedor da distro fica com o usuário ([[ZenyHotelManager - Ambiente, banco, chaves e build]]).
 - Sem confirmação do usuário (opção recomendada): decisões dos lotes do M5 e do M6 (salvo as confirmadas, como a H22 e a H24), H10, H13 e H21 do `arquiteto` e revisão humana de E13 e E07 do M5 (lista em [[ZenyHotelManager - Estado por marco]]). Risco aceito do `opentelemetry-api` 1.62.0: M8 E17. R7 a R13 e R16 do arquiteto: revisáveis. M8: mapear a hora de chegada das OTAs para a hora prevista (M6 E22).
 - Dividir o M8 (18 etapas) em dois arquivos: oferecido, não aplicado.
-- Pedidos abertos do front desktop: PF-01 (setores dos recados) e PF-02 (aprovação no desfazer check-in), em [[ZenyHotelManager - Hospedagem e recepção]]; PF-05 (nomes na cotação) e PF-06 (prévia da alteração), nas notas do `reservations`.
+- Pedidos abertos do front desktop ([[ZenyHotelManager-DesktopFront]]), sem decisão do servidor: PF-01 (setores para recados) e PF-02 (aprovação no histórico do desfazer check-in), em [[ZenyHotelManager - Hospedagem e recepção]]; PF-03 (trocar titular e hóspedes antes do check-in) e PF-04 (prévia da multa de cancelamento), em [[ZenyHotelManager - Módulo reservations (ciclo de vida, alocação, grupos e busca)]]; PF-05 (nomes na cotação) e PF-06 (prévia da alteração), nas notas do `reservations`.
 - Q-07 (retenção) no padrão da SPEC até confirmação; fornecedores e hospedagem (Q-05, Q-06, Q-02, Q-03, Q-13) seguem do usuário, com as etapas afetadas `#bloqueada`.
 
 ## Conhecimento relacionado
 
 - [[Decidir pendências do usuário por entrevista com opção recomendada]]: método das decisões do projeto e desta migração.
+- [[ZenyHotelManager-DesktopFront]]: front desktop, cliente do contrato; fixa um commit da `main` e pede pelo brain (`PF-NN`).
 
 ## Proveniência
 
@@ -154,3 +155,5 @@ Decisão do usuário (2026-10-22). Sessões no repositório são agentes externo
 - 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E13 - a78fbc91]] (capture_id: a78fbc91-6fbf-434d-bf66-d5733e25d205): M6 E13 e índice do `endofday` (11 etapas).
 - 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 - cd8a9129]] (capture_id: cd8a9129-3735-422c-a1de-d1765e65d474): gate do M6 e fim da Fase 1 (salvo a revisão humana).
 - 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 (revisão humana) - 35eb7be8]] (capture_id: 35eb7be8-46be-4ffe-b3bf-4fd5b645a88a): revisão humana da E12 aprovada, H24, merge `93b3124` e próximo passo (M7).
+- 2026-11-17 — [[2026-11-17 - ZenyHotelManager - pedido do front PF-03 Trocar o titular e os hóspedes de uma reserva antes do check-in - 24803598]] (capture_id: 24803598-810b-4344-997b-c28c79463e5c): PF-03.
+- 2026-11-17 — [[2026-11-17 - ZenyHotelManager - pedido do front PF-04 Prévia da multa de cancelamento da reserva - 8f737e26]] (capture_id: 8f737e26-5881-45fe-85ec-163b1285ac0a): PF-04.
