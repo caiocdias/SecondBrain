@@ -52,6 +52,8 @@ Se algum item faltar ou apontar para outro caminho (vault movido), a sessão cur
 
 Repita para cada ambiente. Para o WSL, há duas formas: rodar os comandos com `wsl.exe -d <distro> -- bash -lc '...'` a partir da sessão do Windows, ou numa sessão do Claude Code aberta no próprio WSL. Lá, `<VAULT>` é o caminho `/mnt/c/...`.
 
+No PowerShell 5.1, aspas duplas dentro do `bash -lc '...'` se perdem ao passar para o `wsl.exe`: escape o espaço com barra invertida (`/mnt/c/Users/<usuário>/SecondBrain/99\ System/Plugins`). No Git Bash, prefixe o comando com `MSYS_NO_PATHCONV=1`, para o caminho `/mnt/c/...` não ser convertido.
+
 ### 1. Identificar o ambiente
 
 - Sistema operacional e, no Windows, as distribuições WSL em que o Claude Code está instalado (`wsl.exe -l -q` e `claude --version` dentro de cada uma).
