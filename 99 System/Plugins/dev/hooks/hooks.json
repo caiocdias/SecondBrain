@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {"hooks": [
+        {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/verifica.py\"", "timeout": 900}
+      ]}
+    ],
+    "PreToolUse": [
+      {"matcher": "Bash", "hooks": [
+        {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/filtra_saida.py\"", "timeout": 10}
+      ]}
+    ]
+  }
+}
