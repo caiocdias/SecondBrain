@@ -1,4 +1,4 @@
-"""Testa rodar_lotes.sh com um `claude` falso: prompt lido do roadmap, regras de parada, limite de uso e linha de corte."""
+"""Testa rodar_lotes.sh com um `claude` falso: prompt /dev:etapa, modelo pelo risco, regras de parada, limite de uso e linha de corte."""
 import os
 import shutil
 import subprocess
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parent.parent / "agents" / "scripts" / "rodar_lotes.sh"
+SCRIPT = Path(__file__).resolve().parent.parent / "dev" / "scripts" / "rodar_lotes.sh"
 
 ROADMAP = """# Roadmap — teste
 
@@ -17,6 +17,16 @@ Execute o roadmap docs/r.md deste repositório.
 ```
 
 ## Índice de etapas
+
+| ID | Etapa | Estado | Dependências |
+|---|---|---|---|
+| E01 | Primeira | #pendente | — |
+
+## E01 — Primeira — #pendente
+
+**Objetivo:** fazer a primeira coisa.
+
+**Revisão humana:** não
 """
 
 # Cada chamada consome a primeira linha de `respostas`: concluida faz um commit na main.
@@ -61,7 +71,7 @@ class RodarLotesTest(unittest.TestCase):
 
     def rodar(self, respostas, *args, **extra_env):
         (self.bin / "respostas").write_text("\n".join(respostas) + "\n", encoding="utf-8")
-        env = dict(os.environ, **extra_env, CLAUDE_BIN=str(self.bin / "claude"), SOULS_LOTES_PAUSA_S="0",
+        env = dict(os.environ, **extra_env, CLAUDE_BIN=str(self.bin / "claude"), LOTES_PAUSA_S="0",
                    SCRIPT_LOTES=str(SCRIPT), LOGS_LOTES=str(self.tmp / "logs"),
                    GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
         cmd = [BASH, str(SCRIPT), "--logs", str(self.tmp / "logs"), *args]
@@ -71,16 +81,47 @@ class RodarLotesTest(unittest.TestCase):
         p = self.bin / "prompts"
         return p.read_text(encoding="utf-8").count("=====") if p.exists() else 0
 
-    def test_prompt_vem_do_roadmap_com_a_nota(self):
+    def risco_critico(self, nome="r.md"):
+        g = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+        arq = self.repo / "docs" / nome
+        arq.write_text(arq.read_text(encoding="utf-8").replace("**Revisão humana:** não",
+                       "**Revisão humana:** não\n\n**Risco crítico:** sim"), encoding="utf-8")
+        subprocess.run(g + ["commit", "-q", "-am", "risco"], check=True)
+
+    def test_prompt_e_a_skill_etapa_com_a_nota(self):
         r = self.rodar(["concluida"], str(self.repo), "docs/r.md")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         prompt = (self.bin / "prompts").read_text(encoding="utf-8")
-        self.assertIn("Execute o roadmap docs/r.md deste repositório.", prompt)
+        self.assertIn("/dev:etapa docs/r.md", prompt)
+        self.assertIn("Modo não interativo", prompt)
         self.assertIn("Não use AskUserQuestion", prompt)
-        self.assertIn("--agent orquestrador", prompt)
         self.assertIn("--permission-mode auto", prompt)
+        self.assertNotIn("--agent", prompt)
         # O prompt vai pela entrada padrão, não como argumento (no Git Bash, argumento pode virar caminho).
-        self.assertNotIn("Execute o roadmap", prompt.splitlines()[0])
+        self.assertNotIn("/dev:etapa", prompt.splitlines()[0])
+
+    def test_etapa_comum_usa_sonnet_medium(self):
+        self.rodar(["concluida"], str(self.repo), "docs/r.md")
+        args = (self.bin / "prompts").read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn("--model sonnet --effort medium", args)
+
+    def test_etapa_com_risco_critico_usa_opus_high(self):
+        self.risco_critico()
+        self.rodar(["concluida"], str(self.repo), "docs/r.md")
+        args = (self.bin / "prompts").read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn("--model opus --effort high", args)
+
+    def test_modelo_explicito_prevalece(self):
+        self.risco_critico()
+        self.rodar(["concluida"], "--modelo", "haiku", str(self.repo), "docs/r.md")
+        args = (self.bin / "prompts").read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn("--model haiku --effort medium", args)
+
+    def test_roadmap_antigo_com_prompt_de_execucao_funciona(self):
+        r = self.rodar(["concluida"], str(self.repo), "docs/r.md")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        prompt = (self.bin / "prompts").read_text(encoding="utf-8")
+        self.assertNotIn("Execute o roadmap", prompt)
 
     def test_concluida_repete_ate_n(self):
         r = self.rodar(["concluida", "concluida", "concluida"], str(self.repo), "docs/r.md:2")
@@ -90,7 +131,7 @@ class RodarLotesTest(unittest.TestCase):
     def test_sem_etapa_passa_ao_proximo_roadmap(self):
         r = self.rodar(["sem-etapa", "concluida"], str(self.repo), "docs/r.md:3", "docs/s.md:1")
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("Execute o roadmap docs/s.md", (self.bin / "prompts").read_text(encoding="utf-8"))
+        self.assertIn("/dev:etapa docs/s.md", (self.bin / "prompts").read_text(encoding="utf-8"))
 
     def test_bloqueada_encerra(self):
         r = self.rodar(["bloqueada", "concluida"], str(self.repo), "docs/r.md:3", "docs/s.md:1")
@@ -123,13 +164,12 @@ class RodarLotesTest(unittest.TestCase):
     def test_branch_do_roadmap_nao_integrada_vale(self):
         g = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t"]
         subprocess.run(g + ["checkout", "-q", "-b", "roadmap/r"], check=True)
-        (self.repo / "docs" / "r.md").write_text(ROADMAP.replace("Execute o roadmap", "Versão da branch:"), encoding="utf-8")
-        subprocess.run(g + ["commit", "-q", "-am", "recorte"], check=True)
+        self.risco_critico()
         subprocess.run(g + ["checkout", "-q", "main"], check=True)
         r = self.rodar(["concluida"], str(self.repo), "docs/r.md")
         self.assertEqual(r.returncode, 0, r.stdout)
         prompt = (self.bin / "prompts").read_text(encoding="utf-8")
-        self.assertIn("Versão da branch:", prompt)
+        self.assertIn("--model opus --effort high", prompt.splitlines()[0])
         self.assertIn("o estado do roadmap que vale é o dela", prompt)
 
     def test_roadmap_inexistente_e_pulado(self):
@@ -147,9 +187,10 @@ class RodarLotesTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         partes = (self.bin / "prompts").read_text(encoding="utf-8").split("=====")
         self.assertIn("Faça a análise da rodada.", partes[0])
-        self.assertIn("--agent arquiteto", partes[0])
+        self.assertNotIn("--agent", partes[0])
+        self.assertIn("--model opus --effort high", partes[0])
         self.assertIn("commite na branch atual", partes[0])
-        self.assertIn("--agent orquestrador", partes[1])
+        self.assertIn("/dev:etapa docs/r.md", partes[1])
 
     def test_arquiteto_sem_commit_encerra(self):
         g = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -200,7 +241,7 @@ class RodarLotesTest(unittest.TestCase):
         vivo = subprocess.Popen([BASH, "-c", "echo $$; exec sleep 30"], stdout=subprocess.PIPE, text=True)
         try:
             (trava / "pid").write_text(vivo.stdout.readline().strip(), encoding="utf-8")
-            r = self.rodar(["concluida"], str(self.repo), "docs/r.md:1", SOULS_LOTES_SEM_FLOCK="1")
+            r = self.rodar(["concluida"], str(self.repo), "docs/r.md:1", LOTES_SEM_FLOCK="1")
             self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
             self.assertEqual(self.chamadas(), 0)
         finally:
@@ -208,7 +249,7 @@ class RodarLotesTest(unittest.TestCase):
             vivo.wait()
             vivo.stdout.close()
         (trava / "pid").write_text("999999", encoding="utf-8")
-        r = self.rodar(["concluida"], str(self.repo), "docs/r.md:1", SOULS_LOTES_SEM_FLOCK="1")
+        r = self.rodar(["concluida"], str(self.repo), "docs/r.md:1", LOTES_SEM_FLOCK="1")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.chamadas(), 1)
         self.assertFalse(trava.exists())

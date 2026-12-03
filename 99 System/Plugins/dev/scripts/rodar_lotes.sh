@@ -1,25 +1,27 @@
 #!/usr/bin/env bash
-# Roda etapas de roadmap em sequência, cada uma numa sessão nova e não interativa do orquestrador
-# (claude -p --agent orquestrador). Uma sessão nova por etapa evita reler o contexto das etapas anteriores
-# (DESIGN-economia.md).
+# Roda etapas de roadmap em sequência, cada uma numa sessão nova e não interativa do Claude Code
+# (claude -p "/dev:etapa <roadmap>"), para o contexto não atravessar etapas.
 #
 # Uso: rodar_lotes.sh [opções] REPO ITEM [ITEM ...]
 #   REPO      raiz do repositório (o checkout da branch principal)
-#   ITEM      ROADMAP[:N]: caminho do roadmap relativo à raiz, N = máximo de sessões do orquestrador nele
-#             (padrão 1); roadmap que ainda não existe é pulado.
-#             arquiteto:PROMPT: uma sessão do arquiteto com o prompt do arquivo PROMPT (relativo à raiz, lido
-#             da principal), que decide pela opção recomendada e commita os documentos na principal; serve, por
+#   ITEM      ROADMAP[:N]: caminho do roadmap relativo à raiz, N = máximo de sessões nele (padrão 1);
+#             roadmap que ainda não existe é pulado.
+#             arquiteto:PROMPT: uma sessão de desenho (Opus high) com o prompt do arquivo PROMPT (relativo à raiz,
+#             lido da principal), que decide pela opção recomendada e commita os documentos na principal; serve, por
 #             exemplo, para gerar as etapas que os itens seguintes executam.
+# Modelo: a etapa com "Risco crítico: sim" (ou, sem o campo, com palavras-chave de autenticação, autorização ou
+# valor monetário; ver trecho_roadmap.py --risco) roda em --model opus --effort high; as demais em
+# --model sonnet --effort medium. --modelo fixa o modelo de todas, com effort medium.
 # Opções:
 #   --ate "AAAA-MM-DD HH:MM"  não abre sessão nova depois desse horário (linha de corte)
 #   --principal NOME          branch principal (padrão: main)
-#   --modelo M                modelo da sessão principal (padrão: o do settings)
+#   --modelo M                modelo de todas as sessões de etapa (padrão: pelo risco da etapa)
 #   --permissoes MODO         --permission-mode do claude (padrão: auto)
 #   --pausa-cota MIN          espera ao bater no limite de uso antes de tentar de novo (padrão: 30)
-#   --logs DIR                pasta dos logs (padrão: ~/.local/state/souls-lotes)
+#   --logs DIR                pasta dos logs (padrão: ~/.local/state/dev-lotes)
 #   --revisao-nao-para        etapa concluída com "Revisão humana: sim" não encerra: vai para
 #                             LOGS/REVISOES-PENDENTES.md, para o usuário revisar antes de implantar
-#   --instrucoes ARQUIVO      texto do usuário acrescentado ao prompt de cada sessão do orquestrador
+#   --instrucoes ARQUIVO      texto do usuário acrescentado ao prompt de cada sessão de etapa
 #                             (autorizações, notas do ambiente); relido a cada sessão, então pode ser editado
 #                             com o laço rodando
 #
@@ -29,9 +31,9 @@
 # LOGS/PARAR-<nome do REPO> (só o desse repositório). O laço termina a sessão em andamento e encerra antes de
 # abrir a próxima. Vale só o arquivo criado depois do início do laço, então relançar não exige apagá-lo.
 #
-# Cada sessão lê o "Prompt de execução" do roadmap no momento em que começa (da branch roadmap/<slug>, se ela
-# tem trabalho não integrado; senão, da principal), executa
-# no máximo 1 etapa e termina com a linha "LOTE: <estado> <etapa>". Depois da sessão:
+# Cada sessão de etapa recebe "/dev:etapa <roadmap>"; o estado do roadmap que vale é o da branch roadmap/<slug>, se
+# ela tem trabalho não integrado, senão o da principal. A sessão executa 1 etapa e termina com a linha
+# "LOTE: <estado> <etapa>". Depois da sessão:
 #   concluida  -> próxima sessão no mesmo roadmap, até N;
 #   sem-etapa  -> passa ao próximo roadmap;
 #   revisao    -> a etapa concluída tem "Revisão humana: sim": encerra tudo para o usuário revisar;
@@ -39,10 +41,11 @@
 #   limite de uso -> espera --pausa-cota e repete a sessão, sem contar para N.
 set -uo pipefail
 
-ATE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/souls-lotes" REVISAO_PARA=1 PARAR=0 INSTRUCOES=""
+ATE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/dev-lotes" REVISAO_PARA=1 PARAR=0 INSTRUCOES=""
 INICIO_EPOCH="$(date +%s)"
 CLAUDE_BIN="${CLAUDE_BIN:-claude}"
-PAUSA_S="${SOULS_LOTES_PAUSA_S:-}"
+PAUSA_S="${LOTES_PAUSA_S:-}"
+TRECHO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/trecho_roadmap.py"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -77,7 +80,7 @@ if [[ -n "$ATE" ]]; then LIMITE_EPOCH="$(date -d "$ATE" +%s)" || { echo "--ate i
 mkdir -p "$LOGS"
 
 # Um laço por repositório de cada vez.
-if [[ -z "${SOULS_LOTES_SEM_FLOCK:-}" ]] && command -v flock >/dev/null; then
+if [[ -z "${LOTES_SEM_FLOCK:-}" ]] && command -v flock >/dev/null; then
   exec 9>"$LOGS/.$(basename "$REPO").lock"
   flock -n 9 || { echo "já há um rodar_lotes.sh neste repositório" >&2; exit 3; }
 else
@@ -103,27 +106,29 @@ parada_pedida() {
   return 1
 }
 
-NOTA='Modo não interativo: esta sessão foi aberta por rodar_lotes.sh com claude -p, e não há usuário para responder. Não use AskUserQuestion e não faça a entrevista de abertura do lote. Toda pergunta ao usuário vai ao handoff, já em forma de entrevista com opção recomendada; se a etapa não anda sem a resposta, ela fica #bloqueada e você segue para a próxima elegível ou encerra o lote, conforme o protocolo. Execute no máximo 1 etapa nesta sessão, mesmo que o prompt dê limite maior. A última linha da sua resposta final é exatamente "LOTE: <estado> <etapa>", com estado concluida (fechou e integrou uma etapa), revisao (fechou e integrou uma etapa com "Revisão humana: sim", que para o lote para o usuário revisar), sem-etapa (não havia etapa elegível; só integrou, se havia o que integrar), bloqueada (a etapa ficou #bloqueada) ou parado (parou por outro motivo); etapa é o ID ou "-".'
+NOTA='Modo não interativo: esta sessão foi aberta por rodar_lotes.sh com claude -p, e não há usuário para responder. Não use AskUserQuestion. Toda pergunta ao usuário vai ao handoff, já em forma de entrevista com opção recomendada; se a etapa não anda sem a resposta, ela fica #bloqueada. Execute no máximo 1 etapa nesta sessão. A última linha da sua resposta final é exatamente "LOTE: <estado> <etapa>", com estado concluida (fechou e integrou uma etapa), revisao (fechou e integrou uma etapa com "Revisão humana: sim", que para o lote para o usuário revisar), sem-etapa (não havia etapa elegível; só integrou, se havia o que integrar), bloqueada (a etapa ficou #bloqueada) ou parado (parou por outro motivo); etapa é o ID ou "-".'
 
-# A branch do roadmap (roadmap/<slug>) com trabalho não integrado tem o estado que vale (protocolo do roadmap).
+# A branch do roadmap (roadmap/<slug>) com trabalho não integrado tem o estado que vale.
 ref_do_roadmap() {
   local b="roadmap/$(basename "$1" .md | sed 's/^roadmap-//')"
   if git -C "$REPO" rev-parse -q --verify "refs/heads/$b" >/dev/null \
      && [[ -n "$(git -C "$REPO" rev-list "$PRINCIPAL..$b" 2>/dev/null | head -1)" ]]; then echo "$b"; else echo "$PRINCIPAL"; fi
 }
 
-prompt_do_roadmap() {
-  git -C "$REPO" show "$2:$1" 2>/dev/null | awk '
-    /^## Prompt de execução/ {p=1; next}
-    p && /^## / {exit}
-    p && /^```/ {if (dentro) exit; dentro=1; next}
-    p && dentro {print}'
+# "opus high" para etapa de risco crítico, "sonnet medium" para as demais (e quando não há etapa elegível).
+modelo_da_etapa() {
+  local tmp r
+  tmp="$(mktemp)"
+  git -C "$REPO" show "$2:$1" > "$tmp" 2>/dev/null
+  r="$(python3 -I "$TRECHO" "$tmp" --risco 2>/dev/null)"
+  rm -f "$tmp"
+  if [[ "$r" == sim ]]; then echo "opus high"; else echo "sonnet medium"; fi
 }
 
-NOTA_ARQ='Modo não interativo: esta sessão foi aberta por rodar_lotes.sh com claude -p, e não há usuário para responder. Não use AskUserQuestion. Cada decisão que caberia ao usuário você toma pela opção recomendada, depois de pesar prós e contras, e registra como decisão revisável ("Decisões para o usuário") no documento afetado e no histórico do roadmap. O usuário pede, por este prompt, que você commite na branch atual os documentos que produzir, só eles, com o trailer "Soul: arquiteto"; não faça merge nem push. A última linha da sua resposta final é exatamente "LOTE: <estado> -", com estado concluida (produziu e commitou documentos), sem-etapa (não havia o que fazer) ou parado (parou por outro motivo).'
+NOTA_ARQ='Modo não interativo: esta sessão foi aberta por rodar_lotes.sh com claude -p, e não há usuário para responder. Não use AskUserQuestion. Cada decisão que caberia ao usuário você toma pela opção recomendada, depois de pesar prós e contras, e registra como decisão revisável ("Decisões para o usuário") no documento afetado e no histórico do roadmap. O usuário pede, por este prompt, que você commite na branch atual os documentos que produzir, só eles; não faça merge nem push. A última linha da sua resposta final é exatamente "LOTE: <estado> -", com estado concluida (produziu e commitou documentos), sem-etapa (não havia o que fazer) ou parado (parou por outro motivo).'
 
 for item in "$@"; do
-  AGENTE=orquestrador
+  AGENTE=etapa
   if [[ "$item" == arquiteto:* ]]; then AGENTE=arquiteto; item="${item#arquiteto:}"; fi
   ROADMAP="${item%%:*}"; N=1
   [[ "$item" == *:* ]] && N="${item##*:}"
@@ -139,15 +144,16 @@ for item in "$@"; do
       PROMPT="$(git -C "$REPO" show "$PRINCIPAL:$ROADMAP" 2>/dev/null)"
       [[ -n "$PROMPT" ]] || { log "prompt do arquiteto ausente em $PRINCIPAL:$ROADMAP: pulo"; break; }
       NOTA_SESSAO="$NOTA_ARQ"
+      MODELO_EFFORT="opus high"
     else
       REF="$(ref_do_roadmap "$ROADMAP")"
       if ! git -C "$REPO" cat-file -e "$REF:$ROADMAP" 2>/dev/null; then
         log "roadmap ainda não existe em $REF:$ROADMAP: pulo"; break
       fi
-      PROMPT="$(prompt_do_roadmap "$ROADMAP" "$REF")"
-      [[ -n "$PROMPT" ]] || { log "sem \"Prompt de execução\" em $REF:$ROADMAP"; exit 4; }
+      PROMPT="/dev:etapa $ROADMAP"
+      if [[ -n "$MODELO" ]]; then MODELO_EFFORT="$MODELO medium"; else MODELO_EFFORT="$(modelo_da_etapa "$ROADMAP" "$REF")"; fi
       if [[ "$REF" != "$PRINCIPAL" ]]; then
-        EXTRA=$'\n\n'"A branch $REF tem trabalho ainda não integrado na $PRINCIPAL: o estado do roadmap que vale é o dela (git show $REF:$ROADMAP), não o da $PRINCIPAL. Continue nela, como o protocolo manda."
+        EXTRA=$'\n\n'"A branch $REF tem trabalho ainda não integrado na $PRINCIPAL: o estado do roadmap que vale é o dela (git show $REF:$ROADMAP), não o da $PRINCIPAL. Continue nela."
       fi
       NOTA_SESSAO="$NOTA"
       if [[ -n "$INSTRUCOES" ]]; then
@@ -156,9 +162,8 @@ for item in "$@"; do
     fi
     ANTES="$(git -C "$REPO" rev-parse "$PRINCIPAL")"
     SAIDA="$LOGS/$(basename "$REPO")-$AGENTE-$(basename "$ROADMAP" .md)-$(date +%Y%m%d-%H%M%S).log"
-    ARGS=(-p --agent "$AGENTE" --permission-mode "$PERMISSOES")
-    [[ -n "$MODELO" ]] && ARGS+=(--model "$MODELO")
-    log "sessão $((feitas + 1))/$N: $ROADMAP (log: $SAIDA)"
+    ARGS=(-p --permission-mode "$PERMISSOES" --model "${MODELO_EFFORT% *}" --effort "${MODELO_EFFORT#* }")
+    log "sessão $((feitas + 1))/$N: $ROADMAP em $MODELO_EFFORT (log: $SAIDA)"
     # O prompt vai pela entrada padrão: no Git Bash, um argumento pode ser convertido como caminho, e
     # MSYS_NO_PATHCONV não serve, porque chegaria aos hooks e quebraria os caminhos deles.
     printf '%s\n\n%s%s' "$PROMPT" "$NOTA_SESSAO" "$EXTRA" | (cd "$REPO" && "$CLAUDE_BIN" "${ARGS[@]}") >"$SAIDA" 2>&1
