@@ -44,13 +44,14 @@ Uma captura pode gerar uma Source e uma Knowledge Note quando ambas forem úteis
 - Atualizar Maps existentes somente quando a relação intelectual for justificável. A criação de um novo Map é proposta ao usuário.
 - Na Source, metadados desconhecidos ficam ausentes; nunca completar autor, data, DOI ou URL por suposição.
 
-## Projetos com hub
+## Projetos com repositório
 
-Projetos de software registrados pela skill `development-roadmap` guardam a referência técnica no vault, e o repositório carrega a nota de projeto por um hook (`load-brain.py <Projeto>`). As capturas desses projetos trazem uma captura-índice com o pedido do usuário para registrar o projeto, que vale como pedido de criação da nota de projeto. A integração segue esta forma:
+Desde 2026-12-03, o conhecimento técnico de um software com repositório (arquitetura, módulos, decisões, estado das etapas) vive no próprio repositório: `docs/ARCHITECTURE.md`, `docs/modules/`, `docs/adr/` e os roadmaps. O vault não guarda cópia dele.
 
-- **Hub**: nota `type: project` em `10 Projects/`, com o nome exato do projeto usado pelo hook (ou esse nome nos `aliases`). O hook a injeta inteira em toda sessão do repositório: manter abaixo de ~8.000 caracteres, com objetivo, repositório, estado atual em poucas linhas, um índice das notas de tema (uma linha cada, dizendo quando lê-la), o fluxo de atualização por capturas, próximos passos e perguntas abertas.
-- **Notas de tema**: `type: knowledge`, `status: processed`, em `20 Knowledge/`, com nome `<Projeto> - <Tema>`, `projects` apontando para o hub e ligadas pelo índice dele. O texto técnico vindo do repositório é preservado, não resumido: caminhos, classes e códigos de erro são usados pelos agentes ao editar o código.
-- **Capturas de atualização** (`<Projeto> - atualização …`): o texto entra na nota de tema indicada, substituindo ou complementando o trecho correspondente como a captura disser, e o estado vai para o hub, com proveniência em cada nota alterada. Conferir depois que o hub continua abaixo do limite.
+- **Hub**: nota `type: project` em `10 Projects/`, curta: o que é, estado em uma linha, onde está o repositório e aprendizados pessoais ou que valem para outros projetos.
+- **Captura de projeto com conhecimento técnico** (módulos, decisões, atualização de etapa): não vira nota permanente. Se o projeto já foi migrado, a captura vai para `90 Archive/Inbox/` com a observação de que o repositório é a fonte. Se ainda não foi, fica na Inbox até a migração (skill `brain:migrar-projeto`), que a lê e a lista na captura de migração.
+- **Captura de migração** (`<Projeto> - migração para o repositório`): mover para `90 Archive/` as notas `20 Knowledge/<Projeto> - …` e as capturas que ela lista, reduzir o hub ao formato acima e preservar como nota de conhecimento só o aprendizado que não é específico do código.
+- **Aprendizado reaproveitável** vindo de um projeto (metodologia, lição que vale para outros projetos) segue o processamento normal.
 
 ## Proveniência
 

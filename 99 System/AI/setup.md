@@ -1,146 +1,140 @@
 # Configuração de máquina
 
-Documento principal sobre como preparar um computador (Linux, macOS ou Windows) para usar este vault com o Claude Code. Executado por uma sessão curadora quando o usuário pede ("configure esta máquina", `/configurar-maquina`) ou aceita a proposta feita ao detectar uma máquina não configurada. Ponto de entrada: [[AGENTS]].
+Documento principal sobre como preparar um computador (Linux, macOS ou Windows, com ou sem WSL) para usar este vault com o Claude Code. Executado por uma sessão curadora quando o usuário pede ("configure esta máquina", `/configurar-maquina`) ou aceita a proposta feita ao detectar uma máquina não configurada. Ponto de entrada: [[AGENTS]].
 
 ## O que fica onde
 
 | Onde | O quê |
 |---|---|
-| Vault (Git) | Contrato e protocolos; skills pessoais e plugins locais em `99 System/Skills/`; registro dos plugins de marketplace em `99 System/Skills/plugins.txt`; souls (subagentes) em `99 System/Souls/agents/`; skills de projeto em `.claude/skills/`; configuração do Obsidian; scripts de sincronização (`sync-skills.sh` e `sync-skills.ps1`). |
-| Máquina, fora do Git | Bloco *Second Brain* em `~/.claude/CLAUDE.md`; leitura do vault e hooks em `~/.claude/settings.json`; links em `~/.claude/skills/`; link `~/.claude/agents/second-brain-souls` para as souls do vault; scanners de dependências instalados (`osv-scanner`); arquivos dos plugins instalados (`~/.claude/plugins/`). Reconstruídos por este procedimento. |
-| Repositórios de projeto | `.claude/settings.json` com o hook que carrega o projeto do brain, chamando `load-brain.py` da skill `development-roadmap` pelo link em `~/.claude/skills/` (ver [[99 System/AI/processing]], "Projetos com hub"). Funciona em qualquer máquina configurada por este procedimento. |
+| Vault (Git) | Contrato e protocolos; o marketplace local `99 System/Plugins/` com os plugins `dev` (desenvolvimento) e `brain` (Second Brain), carregados direto do vault; registro dos plugins de outros marketplaces em `99 System/Plugins/plugins.txt`; skills de projeto do vault em `.claude/skills/`; configuração do Obsidian. |
+| Máquina, fora do Git | Por ambiente (Windows e WSL de cada computador): bloco *Second Brain* em `~/.claude/CLAUDE.md`; leitura do vault e regra contra `git push` em `~/.claude/settings.json`; o marketplace e os plugins instalados (`~/.claude/plugins/`); o link legado `~/.claude/skills/development-roadmap`. Reconstruídos por este procedimento. |
+| Repositórios de projeto | O conhecimento técnico do projeto, em `docs/` (ver [[99 System/AI/processing]], "Projetos com repositório"). Repositórios ainda não migrados têm em `.claude/settings.json` o hook antigo que chama `load-brain.py` pelo link legado. |
 | Conta do usuário | Skills e plugins sincronizados do claude.ai (`~/.claude/skills/synced/` e `~/.claude/plugins/synced/`, voltam após o login); memória automática do Claude Code. Não fazem parte do vault. |
 
-O `plugins.txt` registra quais plugins usar, não os arquivos deles: o Claude Code baixa e atualiza cada plugin a partir do marketplace. Plugins instalados no escopo de usuário entram no registro automaticamente pelo script de sincronização; o registro só cresce, e remover um plugin dele é decisão manual do usuário.
+**Plugins carregam no lugar.** Editar um arquivo em `99 System/Plugins/` vale na próxima sessão (ou com `/reload-plugins`), sem reinstalar nem mudar versão.
 
-`~/.claude` significa `$CLAUDE_CONFIG_DIR`, se definida; senão `~/.claude` no Linux e no macOS e `%USERPROFILE%\.claude` no Windows.
+**Sincronizar as máquinas é sincronizar o vault,** e o plugin `brain` faz isso sozinho (decisão do usuário de 2026-12-03):
+
+- `git pull` no início de cada sessão;
+- commit e push de tudo o que mudou no vault no fim da sessão;
+- conflito ou falha de rede não mexem em nada e viram aviso (`VAULT: …`) na sessão seguinte.
+
+`~/.claude` significa `$CLAUDE_CONFIG_DIR`, se definida; senão `~/.claude` no Linux, no macOS e no WSL, e `%USERPROFILE%\.claude` no Windows.
+
+**Cada ambiente em que o Claude Code roda (Windows e WSL do mesmo computador) tem o seu `~/.claude` e é configurado separadamente.** O vault é um só por computador, no Windows, e o WSL o enxerga em `/mnt/c/...`.
 
 ## Pré-requisitos
 
 - Claude Code instalado, com login na conta do usuário.
-- Vault clonado ou copiado em qualquer pasta. Sugestão: `~/SecondBrain` ou `%USERPROFILE%\SecondBrain`.
-- Windows: PowerShell 5.1 ou superior, que já vem no sistema. Não é preciso administrador nem modo de desenvolvedor, porque os links são junctions.
-- Python 3 no PATH como `python3`: usado pelos scripts da skill `development-roadmap` e pelo hook do brain nos repositórios de projeto. No Windows, o comando do hook (`python3` e `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`) pressupõe que o Claude Code rode hooks num shell POSIX como o Git Bash; ainda não foi verificado lá.
+- Vault clonado em qualquer pasta (sugestão: `%USERPROFILE%\SecondBrain`).
+- `git` autenticado para fazer push no remoto do vault, nos dois ambientes: no Windows, o Git Credential Manager; no WSL, `gh auth setup-git` ou o helper do Windows. Sem isso, a sincronização do fim da sessão avisa que o push falhou.
+- Python 3 no PATH como `python3`, usado pelos hooks dos plugins. No Windows, os hooks rodam no Git Bash.
 - Obsidian é opcional.
-- Scanners de vulnerabilidade de dependências (`osv-scanner`, opcional) usados pela soul `revisor-seguranca`; ver o passo 6.
 
 ## Detecção
 
-A máquina está configurada quando os itens abaixo existem e apontam para o caminho atual do vault:
+O ambiente está configurado quando:
 
-1. `~/.claude/CLAUDE.md` contém o bloco entre `<!-- second-brain:begin -->` e `<!-- second-brain:end -->`.
-2. `~/.claude/settings.json` tem o vault em `permissions.additionalDirectories` e hooks `SessionStart` e `SessionEnd` que executam o script de sincronização deste vault.
-3. Cada skill de `99 System/Skills/` aparece em `~/.claude/skills/` como link para o vault.
-4. Cada plugin de `99 System/Skills/plugins.txt` aparece em `claude plugin list`.
-5. `~/.claude/agents/second-brain-souls` existe como link para `99 System/Souls/agents` do vault.
-6. `python3 --version` responde.
-7. `osv-scanner --version` responde (opcional; sem um scanner que cubra o stack do projeto, a revisão final da etapa bloqueia e a soul `revisor-seguranca` recomenda o scanner do stack).
+1. `~/.claude/CLAUDE.md` contém o bloco entre `<!-- second-brain:begin -->` e `<!-- second-brain:end -->`, com o caminho atual do vault.
+2. `~/.claude/settings.json` atende a três condições:
+   - tem o vault em `permissions.additionalDirectories`;
+   - tem `Bash(git push:*)` em `permissions.deny`;
+   - não tem hooks que chamem `sync-skills` nem `~/.claude/hooks/boletim_confidencial.py`.
+3. `claude plugin marketplace list` mostra o marketplace `caio` apontando para `<VAULT>/99 System/Plugins`, e `claude plugin list` mostra `dev@caio` e `brain@caio` habilitados.
+4. Cada plugin de `99 System/Plugins/plugins.txt` aparece em `claude plugin list`.
+5. Não existem `~/.claude/skills/second-brain` nem `~/.claude/agents/second-brain-souls`, que são do formato antigo.
+6. Enquanto houver repositório não migrado, `~/.claude/skills/development-roadmap` é link para `<VAULT>/99 System/Skills/development-roadmap`.
+7. `python3 --version` responde.
 
-Se algum item faltar ou apontar para outro caminho (vault movido), a sessão curadora informa o usuário e executa o procedimento após confirmação.
+Se algum item faltar ou apontar para outro caminho (vault movido), a sessão curadora informa o usuário e executa o procedimento depois da confirmação.
 
 ## Procedimento
 
+Repita para cada ambiente. Para o WSL, há duas formas: rodar os comandos com `wsl.exe -d <distro> -- bash -lc '...'` a partir da sessão do Windows, ou numa sessão do Claude Code aberta no próprio WSL. Lá, `<VAULT>` é o caminho `/mnt/c/...`.
+
 ### 1. Identificar o ambiente
 
-- Sistema operacional.
-- Caminho absoluto do vault: a raiz da sessão curadora (`pwd` ou `(Get-Location).Path`). Abaixo, `<VAULT>`; no Windows, com barras invertidas.
-- Diretório de configuração do Claude Code (ver acima).
+- Sistema operacional e, no Windows, as distribuições WSL em que o Claude Code está instalado (`wsl.exe -l -q` e `claude --version` dentro de cada uma).
+- Caminho absoluto do vault (`<VAULT>`): a raiz da sessão curadora; no WSL, o mesmo caminho em `/mnt/c/...`.
 
 ### 2. Bloco global em `~/.claude/CLAUDE.md`
 
-Criar o arquivo se não existir. Se o bloco já existir, substituir apenas o trecho entre os marcadores; senão, acrescentá-lo ao final. Preservar todo o resto do arquivo. Substituir `<VAULT>` pelo caminho absoluto.
+Criar o arquivo se não existir. Se o bloco já existir, substituir apenas o trecho entre os marcadores; senão, acrescentá-lo ao final. Preservar todo o resto do arquivo.
 
 ```markdown
 <!-- second-brain:begin -->
 ## Second Brain
 
-Meu Second Brain pessoal é um vault Obsidian em Markdown em `<VAULT>`. Guarda conhecimento, fontes, projetos e metodologias de qualquer área da vida, e é o repositório oficial das minhas skills do Claude Code.
+Meu Second Brain pessoal é um vault Obsidian em Markdown em `<VAULT>`. Guarda conhecimento pessoal, fontes, projetos e metodologias de qualquer área da vida. O conhecimento técnico de cada software vive no repositório dele (`docs/`), não no vault.
 
-- Quando eu falar em "meu brain", "Second Brain", salvar, registrar ou capturar algo, consultar meu conhecimento ou usar minha metodologia, use a skill `second-brain`.
+- Quando eu falar em "meu brain", "Second Brain", salvar, registrar ou capturar algo, consultar meu conhecimento ou usar minha metodologia, use a skill `brain:second-brain`.
 - Em sessões iniciadas fora do vault você é agente externo: pode ler notas pertinentes e só cria capturas novas em `<VAULT>/00 Inbox/`. Não processa a Inbox nem altera notas existentes. Contrato: `<VAULT>/AGENTS.md` e `<VAULT>/99 System/AI/external-agents.md`.
-- Skills pessoais vivem em `<VAULT>/99 System/Skills/`. Crie ou instale novas skills ali (ou em `~/.claude/skills/`, de onde são movidas para o vault automaticamente). Plugins instalados no escopo de usuário ficam registrados em `<VAULT>/99 System/Skills/plugins.txt`.
+- Minhas skills, hooks e agentes vivem nos plugins `dev` e `brain` do marketplace local `<VAULT>/99 System/Plugins/`; crie ou altere skills ali. Plugins de outros marketplaces ficam registrados em `<VAULT>/99 System/Plugins/plugins.txt`.
 - Configuração desta máquina: `<VAULT>/99 System/AI/setup.md`.
 <!-- second-brain:end -->
 ```
 
 ### 3. `~/.claude/settings.json`
 
-Ler o arquivo (ou partir de `{}` se não existir) e mesclar, sem remover nada:
+Ler o arquivo (ou partir de `{}`) e mesclar, sem remover nada além do indicado:
 
-- `permissions.additionalDirectories`: acrescentar `<VAULT>`, se ausente.
-- `hooks.SessionStart` e `hooks.SessionEnd`: acrescentar a entrada abaixo, se nenhuma entrada já executar o `sync-skills` deste vault. Entrada que aponte para outro caminho do vault (vault movido) é substituída.
+- **`permissions.additionalDirectories`:** acrescentar `<VAULT>`, se ausente.
+- **`permissions.deny`:** acrescentar `Bash(git push:*)` e, no Windows, `PowerShell(git push:*)`. O push dos repositórios fica com o usuário; o do vault é feito pelo hook do plugin `brain`, que não passa pelas permissões do modelo.
+- **Hooks antigos:** remover as entradas que executam `sync-skills.sh`/`sync-skills.ps1` ou `~/.claude/hooks/boletim_confidencial.py`. O plugin `brain` traz o hook de confidencialidade do BoletimDiario e a sincronização do vault. Depois, apagar o arquivo `~/.claude/hooks/boletim_confidencial.py`.
 
-Linux e macOS:
+Validar o JSON depois de editar (`python3 -m json.tool ~/.claude/settings.json` ou `Get-Content $HOME\.claude\settings.json -Raw | ConvertFrom-Json`). Um `settings.json` inválido desativa todas as configurações do arquivo.
 
-```json
-{
-  "hooks": [
-    {
-      "type": "command",
-      "command": "\"<VAULT>/99 System/Skills/sync-skills.sh\"",
-      "timeout": 15
-    }
-  ]
-}
+### 4. Marketplace e plugins do vault
+
+```bash
+claude plugin marketplace add "<VAULT>/99 System/Plugins"
+claude plugin install dev@caio
+claude plugin install brain@caio
 ```
 
-Windows (forma de execução direta, sem shell; `-ExecutionPolicy Bypass` evita o bloqueio padrão a scripts):
+Se o marketplace `caio` já estiver registrado com outro caminho (vault movido), rodar `claude plugin marketplace remove caio` e adicionar de novo.
 
-```json
-{
-  "hooks": [
-    {
-      "type": "command",
-      "command": "powershell.exe",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "<VAULT>\\99 System\\Skills\\sync-skills.ps1"],
-      "timeout": 15
-    }
-  ]
-}
-```
+### 5. Plugins de outros marketplaces
 
-Validar o JSON depois de editar (`jq . ~/.claude/settings.json` ou `Get-Content $HOME\.claude\settings.json -Raw | ConvertFrom-Json`). Um `settings.json` inválido desativa todas as configurações do arquivo.
-
-### 4. Ativar as skills
-
-- Linux e macOS: `chmod +x "<VAULT>/99 System/Skills/sync-skills.sh"` e executar o script.
-- Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<VAULT>\99 System\Skills\sync-skills.ps1"`.
-
-### 5. Instalar os plugins registrados
-
-Ler `99 System/Skills/plugins.txt` (ignorar linhas com `#`). Cada linha tem `<plugin>@<marketplace> <origem do marketplace>`. Comparar com `claude plugin list --json` e `claude plugin marketplace list` e, para cada plugin que falte:
+Ler `99 System/Plugins/plugins.txt`, ignorando linhas com `#`. Cada linha tem `<plugin>@<marketplace> <origem do marketplace>`. Comparar com `claude plugin list --json` e `claude plugin marketplace list` e, para cada plugin que falte:
 
 1. Se o marketplace não estiver configurado: `claude plugin marketplace add <origem>`.
 2. `claude plugin install <plugin>@<marketplace>` (escopo de usuário, o padrão).
 
-Se a instalação pedir confirmação de um comando declarado pelo marketplace ou opções de configuração (`--config`), mostrar ao usuário e só prosseguir com a resposta dele; nunca passar `-y` por conta própria. Origem que seja um caminho local de outra máquina não funciona aqui: relatar e pedir ao usuário a origem correta. Falha em um plugin não interrompe os demais.
+**Confirmações:** se a instalação pedir confirmação de um comando declarado pelo marketplace ou opções de configuração (`--config`), mostrar ao usuário e só prosseguir com a resposta dele. Nunca passar `-y` por conta própria.
 
-### 6. Souls e scanners
+**Falhas e registro:** falha em um plugin não interrompe os demais. Plugin novo instalado pelo usuário entra em `plugins.txt` à mão.
 
-- Souls: o script de sincronização do passo 4 cria o link `~/.claude/agents/second-brain-souls` para `<VAULT>/99 System/Souls/agents` (junction no Windows). Link para outro lugar ou diretório real com esse nome é conflito: informar o usuário e não alterar. Subagentes são carregados no início da sessão; valem a partir da próxima.
-- Scanners: conferir `osv-scanner --version`. Se faltar, propor a instalação pelo método oficial (https://google.github.io/osv-scanner/installation/) e instalar **somente com a confirmação do usuário**, como em qualquer instalação de software. Se ele recusar, registrar no relatório; as demais ferramentas da tabela de `revisor-seguranca` (npm audit, pip-audit, dependency-check) são instaladas por projeto, não aqui.
+### 6. Links do formato antigo
+
+- **Remover** `~/.claude/skills/second-brain` e `~/.claude/agents/second-brain-souls`, se forem links para o vault: a skill e as souls saíram de lá. Se o link apontar para outro lugar, ou se houver um diretório real com esse nome, informar o usuário e não mexer.
+- **Manter o link legado** enquanto houver repositório não migrado: `~/.claude/skills/development-roadmap` precisa ser link para `<VAULT>/99 System/Skills/development-roadmap` (junction no Windows, com `New-Item -ItemType Junction`; symlink no WSL).
+  - Ele só guarda `scripts/load-brain.py`, chamado pelo hook antigo dos repositórios e pelo hook de confidencialidade.
+  - Depois que o último repositório migrar, apague o link e a pasta.
 
 ### 7. Verificar
 
-- Cada skill de `99 System/Skills/` aparece em `~/.claude/skills/` como link para o vault, e `~/.claude/skills/synced/` não foi alterado.
-- Cada plugin de `plugins.txt` aparece em `claude plugin list`.
-- `ls ~/.claude/agents/second-brain-souls/` lista as souls (arquivos `.md` e `scripts/`).
-- `osv-scanner --version` responde; se não, informar que o scanner não está instalado.
-- Hook do brain: para um projeto com hub em `10 Projects/`, `python3 -I ~/.claude/skills/development-roadmap/scripts/load-brain.py <Projeto>` imprime `BRAIN: carregado (<Projeto>)`. Sem Python 3, informar o usuário: os repositórios com o hook vão parar pedindo a configuração.
-- Opcional: em outro diretório, `claude -p "liste os nomes das skills disponíveis"` deve incluir as skills do vault.
+- `claude plugin list` mostra `dev@caio` e `brain@caio` habilitados e os plugins de `plugins.txt`.
+- Em outro diretório, `claude -p --model haiku "liste as skills disponíveis que começam com dev: ou brain:"` cita `dev:etapa`, `dev:roadmap`, `brain:second-brain` e `brain:migrar-projeto`.
+- `python3 -I "<VAULT>/99 System/Plugins/brain/scripts/sincroniza_vault.py" inicio` sai sem erro (sem saída quando está tudo sincronizado).
 - Se `git config user.name` ou `user.email` estiverem vazios, informar o usuário; não configurar a identidade sem pedido.
 
 ### 8. Relatar
 
-Informar o que foi criado ou alterado, quais plugins foram instalados ou falharam, que hooks e plugins valem a partir da próxima sessão e se o scanner foi instalado ou recusado, e o que fica com o usuário: abrir a pasta como vault no Obsidian (opcional) e conferir que as skills do claude.ai voltaram após o login.
+Informar, por ambiente:
+
+- o que foi criado ou alterado;
+- quais plugins foram instalados ou falharam;
+- que hooks e plugins valem a partir da próxima sessão;
+- o que fica com o usuário: autenticação do git para o push do vault e, opcionalmente, o Obsidian.
 
 ## Vault movido ou máquina desativada
 
-- **Vault movido**: repetir o procedimento, que substitui os caminhos antigos. Apagar de `~/.claude/skills/` os links que apontam para o caminho antigo; o script só limpa links do vault atual. Apagar também o link antigo `~/.claude/agents/second-brain-souls`: o sync o reporta como conflito e não o repara.
-- **Desativar**: remover o bloco do `CLAUDE.md`, as entradas de `settings.json`, os links em `~/.claude/skills/` e o link `~/.claude/agents/second-brain-souls`; desinstalar plugins é opcional. Skills e registro de plugins continuam no vault.
+- **Vault movido:** repetir o procedimento, que troca os caminhos (marketplace, bloco do `CLAUDE.md`, `additionalDirectories`, link legado).
+- **Desativar:** remover o bloco do `CLAUDE.md`, as entradas de `settings.json`, os plugins `dev@caio` e `brain@caio`, o marketplace `caio` e o link legado.
 
 ## Limites
 
-- Alterar apenas os itens descritos aqui; não mexer em outras configurações, outras skills, outros agentes de `~/.claude/agents/` ou `synced/`, e não instalar plugins que não estejam em `plugins.txt`. Instalar scanner só com confirmação do usuário.
+- Alterar apenas os itens descritos aqui. Não mexer em outras configurações, outros agentes ou `synced/`, e não instalar plugins que não estejam em `plugins.txt`.
 - Nunca registrar credenciais no vault nem nos arquivos de configuração.
-- Não fazer push.
+- Este procedimento não faz push. O push automático do vault é do hook do plugin `brain`.

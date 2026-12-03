@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [
+        {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/sincroniza_vault.py\" inicio", "timeout": 20},
+        {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/boletim_confidencial.py\" context", "timeout": 20}
+      ]}
+    ],
+    "SessionEnd": [
+      {"hooks": [
+        {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/sincroniza_vault.py\" fim", "timeout": 30}
+      ]}
+    ],
+    "SubagentStart": [
+      {"hooks": [
+        {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/boletim_confidencial.py\" context", "timeout": 20}
+      ]}
+    ],
+    "PreToolUse": [
+      {"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell", "hooks": [
+        {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/boletim_confidencial.py\" guard", "timeout": 30}
+      ]}
+    ]
+  }
+}
