@@ -1,0 +1,6 @@
+{
+  "name": "dev",
+  "description": "Desenvolvimento por etapas de roadmap numa sessão só, com verificação por hooks e um revisor no fim.",
+  "version": "1.0.0",
+  "author": {"name": "Caio Cezar Dias"}
+}
