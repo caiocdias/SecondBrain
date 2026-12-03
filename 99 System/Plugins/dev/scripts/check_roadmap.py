@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verificador estrutural de roadmaps gerados pela skill development-roadmap.
+"""Verificador estrutural de roadmaps gerados pela skill roadmap do plugin dev.
 
 Uso: python3 check_roadmap.py <roadmap.md> [--strict]
 
@@ -32,15 +32,6 @@ REQUIRED_SECTIONS = {
     "Evidências e handoff": ["handoff", "evidências", "evidencias", "evidence"],
 }
 
-# Skills do superpowers que o prompt de execução precisa acionar.
-SOULS = ("orquestrador", "desenvolvedor", "testador", "revisor-seguranca", "revisor-arquitetura")
-PROMPT_SKILLS = [
-    "superpowers:using-git-worktrees",
-    "superpowers:writing-plans",
-    "superpowers:subagent-driven-development",
-    "superpowers:finishing-a-development-branch",
-]
-
 PLACEHOLDER_PATTERNS = [
     (re.compile(r"\b(TODO|TBD|FIXME)\b"), "marcador de pendência"),
     (re.compile(r"\{\{[^}]*\}\}"), "placeholder {{...}}"),
@@ -51,6 +42,8 @@ PLACEHOLDER_PATTERNS = [
 ANGLE_PLACEHOLDER = re.compile(r"(?:(?<=^)|(?<=[\s(/`'\"]))<[a-zà-ú][a-zà-ú0-9 _\-/.]*>", re.IGNORECASE)
 HUMAN_REVIEW_LINE = re.compile(r"(revis[ãa]o humana|human review)", re.IGNORECASE)
 HUMAN_REVIEW_VALUE = re.compile(r"(revis[ãa]o humana|human review)\W*(sim|n[ãa]o|yes|no)\b", re.IGNORECASE)
+CRITICAL_RISK_LINE = re.compile(r"risco cr[íi]tico", re.IGNORECASE)
+CRITICAL_RISK_VALUE = re.compile(r"risco cr[íi]tico\W*(sim|n[ãa]o)\b", re.IGNORECASE)
 # Marcas do formato anterior (protocolo próprio, sem superpowers).
 LEGACY_MARKERS = re.compile(r"estrat[ée]gia de execu[çc][ãa]o|execu[çc][ãa]o autom[áa]tica|write-tree|prompt do verificador", re.IGNORECASE)
 HTML_TAGS = {"br", "b", "i", "em", "strong", "sub", "sup", "kbd", "code", "details", "summary", "p", "div", "span", "hr"}
@@ -183,29 +176,6 @@ def section_text(stage, keywords):
     return "\n".join(out)
 
 
-def header_section(lines, heading_line):
-    """Linhas da seção '## ...' que começa em heading_line (1-based), até o próximo '## '."""
-    out = []
-    for line in lines[heading_line:]:
-        if line.startswith("## "):
-            break
-        out.append(line)
-    return out
-
-
-def first_code_block(section_lines):
-    block, inside = [], False
-    for line in section_lines:
-        if FENCE.match(line):
-            if inside:
-                return "\n".join(block)
-            inside = True
-            continue
-        if inside:
-            block.append(line)
-    return "\n".join(block) if inside else None
-
-
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     strict = "--strict" in sys.argv
@@ -263,40 +233,6 @@ def main():
                 if d in stage_tag and stage_tag[d] != "#concluida":
                     rep.warn(stages[sid]["line"], f"{sid} está {tag} mas a dependência {d} está {stage_tag.get(d)}")
 
-    roadmap_name = path.name
-
-    # Protocolo e prompt de execução (seções de cabeçalho, fora das etapas)
-    headings = {i: l[3:].strip().lower() for i, l in enumerate(lines, 1) if l.startswith("## ")}
-    protocol = [i for i, h in headings.items() if "protocolo de execu" in h or "execution protocol" in h]
-    if not protocol:
-        rep.error(1, "seção '## Protocolo de execução' ausente no cabeçalho")
-    else:
-        body = "\n".join(header_section(lines, protocol[0])).lower()
-        if "superpowers" not in body:
-            rep.warn(protocol[0], "o protocolo de execução não menciona o superpowers")
-        if "roadmap/" not in body:
-            rep.warn(protocol[0], "o protocolo de execução não nomeia a branch roadmap/<slug>")
-        if not all(s in body for s in SOULS):
-            rep.warn(protocol[0], "o protocolo de execução não usa as souls (orquestrador, desenvolvedor, testador, revisor-seguranca, revisor-arquitetura)")
-    prompt_heads = [i for i, h in headings.items() if "prompt de execu" in h or "execution prompt" in h]
-    if not prompt_heads:
-        rep.error(1, "seção '## Prompt de execução' ausente no cabeçalho")
-    else:
-        prompt = first_code_block(header_section(lines, prompt_heads[0]))
-        if not prompt:
-            rep.error(prompt_heads[0], "'Prompt de execução' sem prompt em bloco de código")
-        else:
-            if roadmap_name not in prompt:
-                rep.error(prompt_heads[0], f"o prompt de execução não cita o arquivo do roadmap ({roadmap_name})")
-            for skill in PROMPT_SKILLS:
-                if skill not in prompt:
-                    rep.warn(prompt_heads[0], f"o prompt de execução não aciona {skill}")
-            low = prompt.lower()
-            if "limite" not in low and "limit" not in low:
-                rep.warn(prompt_heads[0], "o prompt de execução não define o limite de etapas por execução")
-            if "push" not in low:
-                rep.warn(prompt_heads[0], "o prompt de execução não proíbe push sem decisão do usuário")
-
     # Formato anterior (fora de blocos de código)
     for i, (line, in_code) in enumerate(strip_fences(lines), 1):
         if not in_code and LEGACY_MARKERS.search(line):
@@ -314,6 +250,11 @@ def main():
             if not in_code and HUMAN_REVIEW_LINE.search(line):
                 if not HUMAN_REVIEW_VALUE.search(line.replace("*", "")):
                     rep.error(ln, f"{sid}: 'Revisão humana' deve dizer sim ou não")
+                break
+        for ln, line, in_code in st["body"]:
+            if not in_code and CRITICAL_RISK_LINE.search(line) and line.lstrip().startswith("**"):
+                if not CRITICAL_RISK_VALUE.search(line.replace("*", "")):
+                    rep.error(ln, f"{sid}: 'Risco crítico' deve dizer sim ou não")
                 break
         handoff = section_text(st, ["handoff", "evidências", "evidencias", "evidence"]).lower()
         for needle in ("plano", "commits"):
