@@ -1,0 +1,6 @@
+{
+  "name": "brain",
+  "description": "Second Brain: consulta e captura, migração de projeto para o repositório, sincronização do vault e confidencialidade do BoletimDiario.",
+  "version": "1.0.0",
+  "author": {"name": "Caio Cezar Dias"}
+}

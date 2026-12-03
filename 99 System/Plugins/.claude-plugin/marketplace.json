@@ -1,0 +1,9 @@
+{
+  "name": "caio",
+  "description": "Plugins pessoais do Caio: desenvolvimento (dev) e Second Brain (brain), carregados direto do vault.",
+  "owner": {"name": "Caio Cezar Dias"},
+  "plugins": [
+    {"name": "dev", "source": "./dev", "description": "Desenvolvimento por etapas de roadmap numa sessão só, com verificação por hooks e um revisor no fim."},
+    {"name": "brain", "source": "./brain", "description": "Second Brain: consulta e captura, migração de projeto para o repositório, sincronização do vault e confidencialidade do BoletimDiario."}
+  ]
+}
