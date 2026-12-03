@@ -10,6 +10,8 @@ aliases:
 ---
 # Souls - alma personalizada para cada agente de desenvolvimento
 
+> **Superada em 2026-12-03.** A pedido do usuário (consumo de limite, demora e desenho ultrapassado), as souls foram removidas e o desenvolvimento passou a uma sessão única por etapa, com verificação por hooks e um único revisor no fim. Ficou só o agente `revisor`, no plugin `dev` de `99 System/Plugins/`. Design, evidências e motivos: `99 System/Plugins/docs/DESIGN-agente-unico.md`. Os caminhos `99 System/Souls/…` citados abaixo existem só no histórico do git.
+
 ## Ideia central
 
 Opinião do usuário (2026-10-22), citação literal: "no futuro o conceito de Souls será implementado com uma "alma" personalizada para cada agente do desenvolvimento e o desenvolvimento via roadmap ira abraçar isso".
@@ -106,3 +108,4 @@ Atualização (2026-11-27): ciclo econômico, pedido pelo usuário para gastar m
 - 2026-11-17 — sessão curadora, a pedido do usuário, sobre a Medição 1 (99 System/Souls/MEDICOES-desempenho.md; transcrito da sessão 17d41971 do ZenyHotelManager-DesktopFront): causa do travamento de 2h39 e regra de espera com prazo nas souls `desenvolvedor`, `testador` e `orquestrador`.
 - 2026-11-17 — sessão curadora; design em 99 System/Souls/DESIGN-enxuto.md. Origem: recomendação de outro agente, trazida pelo usuário, avaliada contra os transcritos das sessões do orquestrador de 4 a 17/11/2026 e contra três textos da Anthropic citados no design. O design marca o que foi decisão do usuário e o que foi escolha do agente.
 - 2026-11-27 — sessão curadora, a pedido do usuário (otimizar tokens e revisar o ciclo enxuto); Medição 2 em 99 System/Souls/MEDICOES-desempenho.md, sobre 25 sessões do orquestrador do ZenyHotelManager e do ZenyHotelManager-DesktopFront (17 a 27/11/2026), e design em 99 System/Souls/DESIGN-economia.md.
+- 2026-12-03 — sessão curadora, a pedido do usuário (pesquisa sobre o modelo mais recomendado de desenvolvimento com agentes, escolha da abordagem A): souls removidas; design em 99 System/Plugins/docs/DESIGN-agente-unico.md.

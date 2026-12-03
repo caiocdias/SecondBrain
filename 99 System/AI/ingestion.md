@@ -4,6 +4,8 @@ Documento principal sobre a criação de capturas: nome, frontmatter, corpo, ane
 
 ## Escopo
 
+Conhecimento técnico de um software com repositório (módulos, arquitetura, decisões, estado de etapas) vai para o `docs/` do repositório, não para a Inbox. Capture só o que é pessoal ou serve a outros projetos ([[99 System/AI/processing]], \"Projetos com repositório\").
+
 - Todas as novas capturas de agentes entram em `00 Inbox/`.
 - Agente externo: ver também [[99 System/AI/external-agents]].
 - Curador: um pedido de registro também gera uma captura na Inbox; se o usuário pedir, o curador pode processá-la em seguida conforme [[99 System/AI/processing]].

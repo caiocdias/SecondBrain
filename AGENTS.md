@@ -13,7 +13,7 @@ O diretório principal da sessão determina o modo. Executar `cd` para dentro do
 
 Pedidos de processamento ou manutenção feitos em uma sessão externa são encaminhados para uma sessão dedicada ao vault.
 
-No modo curador, se a máquina não estiver configurada conforme [[99 System/AI/setup]] (por exemplo, sem o bloco *Second Brain* em `~/.claude/CLAUDE.md` ou sem os links das skills de `99 System/Skills/` em `~/.claude/skills/`), informar o usuário e oferecer a configuração antes de seguir.
+No modo curador, se a máquina não estiver configurada conforme [[99 System/AI/setup]] (por exemplo, sem o bloco *Second Brain* em `~/.claude/CLAUDE.md` ou sem os plugins `dev` e `brain` do marketplace `99 System/Plugins/` instalados), informar o usuário e oferecer a configuração antes de seguir.
 
 ## Precedência
 
@@ -58,7 +58,7 @@ Guia para o usuário: [[99 System/README]]. Consultas recomendadas: [[99 System/
 
 - Datas `YYYY-MM-DD`, reais e no fuso local do usuário (por exemplo, `date +%F`; no PowerShell, `Get-Date -Format yyyy-MM-dd`).
 - Links `[[...]]` neste arquivo e nos protocolos usam o caminho a partir da raiz do vault, sem `.md`. Notas de conteúdo usam links pelo nome (ver schemas).
-- `.gitkeep`, `99 System/Templates/`, `99 System/Skills/` e arquivos temporários não são conteúdo e não entram em buscas nem no processamento.
-- Skills pessoais do Claude Code vivem em `99 System/Skills/` ([[99 System/Skills/README]]); crie ou instale novas skills ali.
-- Souls (subagentes especialistas do Claude Code) vivem em `99 System/Souls/` ([[99 System/Souls/README]]), fora de buscas e do processamento como as skills.
+- `.gitkeep`, `99 System/Templates/`, `99 System/Plugins/`, `99 System/Skills/` (legado) e arquivos temporários não são conteúdo e não entram em buscas nem no processamento.
+- Skills, hooks e agentes pessoais do Claude Code vivem nos plugins `dev` (desenvolvimento) e `brain` (Second Brain) do marketplace local `99 System/Plugins/` ([[99 System/Plugins/README]]); crie ou altere skills ali.
+- O conhecimento técnico de um software com repositório vive no repositório (`docs/`), não no vault; o vault guarda dele só o hub do projeto e aprendizados pessoais ou entre projetos.
 - Ferramentas específicas (skills, comandos, configurações de agentes) são apenas portas de entrada para estes documentos, que continuam sendo a fonte da verdade.

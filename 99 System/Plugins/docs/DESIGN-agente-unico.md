@@ -1,6 +1,6 @@
 # Desenvolvimento com agente único — design
 
-Status: abordagem A escolhida pelo usuário em 2026-12-03 ("Pode ser A como recomendado"). Este documento substitui o desenho em papéis de [`DESIGN.md`](DESIGN.md), [`DESIGN-enxuto.md`](DESIGN-enxuto.md) e [`DESIGN-economia.md`](DESIGN-economia.md). Onde diz **[decisão do agente]**, a escolha foi feita pelo agente e pode ser revista pelo usuário.
+Status: abordagem A escolhida pelo usuário em 2026-12-03 ("Pode ser A como recomendado"). Este documento substitui o desenho em papéis de `DESIGN.md` (removido em 2026-12-03; está no histórico do git, em `99 System/Souls/`), `DESIGN-enxuto.md` (removido em 2026-12-03; está no histórico do git, em `99 System/Souls/`) e `DESIGN-economia.md` (removido em 2026-12-03; está no histórico do git, em `99 System/Souls/`). Onde diz **[decisão do agente]**, a escolha foi feita pelo agente e pode ser revista pelo usuário.
 
 ## 1. Intenção
 

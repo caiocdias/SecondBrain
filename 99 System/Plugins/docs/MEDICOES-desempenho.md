@@ -1,6 +1,6 @@
 # Souls — medições de desempenho da execução
 
-Registro das rodadas medidas contra os critérios da §7 de [`DESIGN-desempenho.md`](DESIGN-desempenho.md). Cada entrada traz a saída do `agents/scripts/medir_sessao.py`, as correções feitas à mão e o que foi observado. Entradas novas vão no fim.
+Registro das rodadas medidas contra os critérios da §7 de `DESIGN-desempenho.md` (removido em 2026-12-03; no histórico do git, em `99 System/Souls/`). Cada entrada traz a saída do `agents/scripts/medir_sessao.py`, as correções feitas à mão e o que foi observado. Entradas novas vão no fim.
 
 ## Medição 1 — 2026-11-17, DesktopFront, M3 (E05 e E06)
 
@@ -131,7 +131,7 @@ O paralelismo sai 1,42× em vez do 1,47× corrigido à mão, porque o script ago
 
 ## Medição 2 — 2026-11-27, servidor e DesktopFront, ciclo enxuto
 
-Primeira rodada medida depois do ciclo enxuto (commit `33597f6` do vault, 17/11). Medida em 2026-11-27, à noite, numa sessão curadora, para o pedido de economia de tokens que gerou [`DESIGN-economia.md`](DESIGN-economia.md).
+Primeira rodada medida depois do ciclo enxuto (commit `33597f6` do vault, 17/11). Medida em 2026-11-27, à noite, numa sessão curadora, para o pedido de economia de tokens que gerou `DESIGN-economia.md` (removido em 2026-12-03; no histórico do git, em `99 System/Souls/`).
 
 ### Sessões
 
