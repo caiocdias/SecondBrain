@@ -14,6 +14,8 @@
 # --model sonnet --effort medium. --modelo fixa o modelo de todas, com effort medium.
 # Opções:
 #   --ate "AAAA-MM-DD HH:MM"  não abre sessão nova depois desse horário (linha de corte)
+#   --limite "AAAA-MM-DD HH:MM"  prazo final: a sessão ainda aberta nesse horário é interrompida (a etapa dela fica
+#                             na branch, fora da principal, e a próxima sessão a retoma) e o laço encerra
 #   --principal NOME          branch principal (padrão: main)
 #   --modelo M                modelo de todas as sessões de etapa (padrão: pelo risco da etapa)
 #   --permissoes MODO         --permission-mode do claude (padrão: auto)
@@ -41,7 +43,7 @@
 #   limite de uso -> espera --pausa-cota e repete a sessão, sem contar para N.
 set -uo pipefail
 
-ATE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/dev-lotes" REVISAO_PARA=1 PARAR=0 INSTRUCOES=""
+ATE="" LIMITE="" PRINCIPAL="main" MODELO="" PERMISSOES="auto" PAUSA_MIN=30 LOGS="${HOME}/.local/state/dev-lotes" REVISAO_PARA=1 PARAR=0 INSTRUCOES=""
 INICIO_EPOCH="$(date +%s)"
 CLAUDE_BIN="${CLAUDE_BIN:-claude}"
 PAUSA_S="${LOTES_PAUSA_S:-}"
@@ -50,6 +52,7 @@ TRECHO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/trecho_roadmap.py"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --ate) ATE="$2"; shift 2 ;;
+    --limite) LIMITE="$2"; shift 2 ;;
     --principal) PRINCIPAL="$2"; shift 2 ;;
     --modelo) MODELO="$2"; shift 2 ;;
     --permissoes) PERMISSOES="$2"; shift 2 ;;
@@ -77,6 +80,8 @@ if [[ -n "$INSTRUCOES" ]]; then
 fi
 LIMITE_EPOCH=""
 if [[ -n "$ATE" ]]; then LIMITE_EPOCH="$(date -d "$ATE" +%s)" || { echo "--ate inválido: $ATE" >&2; exit 2; }; fi
+PRAZO_EPOCH=""
+if [[ -n "$LIMITE" ]]; then PRAZO_EPOCH="$(date -d "$LIMITE" +%s)" || { echo "--limite inválido: $LIMITE" >&2; exit 2; }; fi
 mkdir -p "$LOGS"
 
 # Um laço por repositório de cada vez.
@@ -96,6 +101,18 @@ else
 fi
 
 log() { echo "[$(date '+%F %T')] $*"; }
+
+# Depois de interromper uma sessão: encerra o cliente do Gradle que ela deixou rodando no repositório (a ferramenta
+# de shell pode abri-lo fora do grupo de processos que o timeout mata). Só no Linux, pelo /proc.
+matar_restos() {
+  [[ "$(uname -s)" == Linux ]] || return 0
+  local d alvo
+  for d in /proc/[0-9]*; do
+    alvo="$(readlink "$d/cwd" 2>/dev/null)" || continue
+    [[ "$alvo" == "$REPO" || "$alvo" == "$REPO"/* ]] || continue
+    tr '\0' ' ' < "$d/cmdline" 2>/dev/null | grep -q 'GradleWrapperMain' && kill -TERM "${d#/proc/}" 2>/dev/null
+  done
+}
 
 # Pedido de parada (--parar) feito depois do início deste laço.
 parada_pedida() {
@@ -137,6 +154,9 @@ for item in "$@"; do
     if [[ -n "$LIMITE_EPOCH" ]] && (( $(date +%s) >= LIMITE_EPOCH )); then
       log "linha de corte ($ATE) atingida: nenhuma sessão nova"; exit 0
     fi
+    if [[ -n "$PRAZO_EPOCH" ]] && (( $(date +%s) >= PRAZO_EPOCH )); then
+      log "limite ($LIMITE) atingido: nenhuma sessão nova"; exit 0
+    fi
     if parada_pedida; then log "parada pedida (--parar): nenhuma sessão nova"; exit 0; fi
     EXTRA=""
     if [[ "$AGENTE" == arquiteto ]]; then
@@ -166,8 +186,15 @@ for item in "$@"; do
     log "sessão $((feitas + 1))/$N: $ROADMAP em $MODELO_EFFORT (log: $SAIDA)"
     # O prompt vai pela entrada padrão: no Git Bash, um argumento pode ser convertido como caminho, e
     # MSYS_NO_PATHCONV não serve, porque chegaria aos hooks e quebraria os caminhos deles.
-    printf '%s\n\n%s%s' "$PROMPT" "$NOTA_SESSAO" "$EXTRA" | (cd "$REPO" && "$CLAUDE_BIN" "${ARGS[@]}") >"$SAIDA" 2>&1
+    PRAZO_CMD=()
+    [[ -n "$PRAZO_EPOCH" ]] && PRAZO_CMD=(timeout -k 60 "$((PRAZO_EPOCH - $(date +%s)))")
+    printf '%s\n\n%s%s' "$PROMPT" "$NOTA_SESSAO" "$EXTRA" | (cd "$REPO" && "${PRAZO_CMD[@]}" "$CLAUDE_BIN" "${ARGS[@]}") >"$SAIDA" 2>&1
     rc=$?
+    if [[ -n "$PRAZO_EPOCH" ]] && (( rc == 124 || rc == 137 )); then
+      matar_restos
+      log "limite ($LIMITE) atingido: sessão interrompida; o trabalho dela fica na branch, fora da $PRINCIPAL (ver $SAIDA)"
+      exit 0
+    fi
     ESTADO="$(grep -oE '^LOTE: [a-z-]+' "$SAIDA" | tail -1 | cut -d' ' -f2)"
     DEPOIS="$(git -C "$REPO" rev-parse "$PRINCIPAL")"
     if [[ -z "$ESTADO" ]] && grep -qiE '(usage|rate) limit|limit reached|hit your limit|resets? (at|in) ' "$SAIDA"; then

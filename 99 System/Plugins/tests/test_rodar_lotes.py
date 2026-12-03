@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -39,6 +40,7 @@ case "$r" in
   parar) git commit -q --allow-empty -m etapa; bash "$SCRIPT_LOTES" --logs "$LOGS_LOTES" --parar >/dev/null; echo "LOTE: concluida E01" ;;
   limite) echo "Claude usage limit reached"; exit 1 ;;
   mudo) echo "sem linha" ;;
+  dorme) sleep 30; git commit -q --allow-empty -m etapa; echo "LOTE: concluida E01" ;;
   *) echo "LOTE: $r -" ;;
 esac
 """
@@ -259,6 +261,22 @@ class RodarLotesTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         self.assertEqual(self.chamadas(), 0)
         self.assertIn("linha de corte", r.stdout)
+
+    def test_limite_interrompe_a_sessao_sem_mexer_na_principal(self):
+        antes = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "main"], capture_output=True, text=True).stdout
+        inicio = time.monotonic()
+        r = self.rodar(["dorme", "concluida"], "--limite", f"@{int(time.time()) + 3}", str(self.repo), "docs/r.md:2")
+        self.assertLess(time.monotonic() - inicio, 25)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.chamadas(), 1)
+        self.assertIn("limite", r.stdout)
+        depois = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "main"], capture_output=True, text=True).stdout
+        self.assertEqual(antes, depois)
+
+    def test_limite_no_passado_nao_abre_sessao(self):
+        r = self.rodar(["concluida"], "--limite", "2000-01-01 00:00", str(self.repo), "docs/r.md")
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(self.chamadas(), 0)
 
 
 if __name__ == "__main__":
