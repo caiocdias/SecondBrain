@@ -99,6 +99,8 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 *Nota do curador (conferência por `git` em 2026-11-16, só leitura, no `ed0f5ab`, branch `roadmap/m6-operacao-fechamento`):* `shared/StorableRange.kt` tem `MIN_DATE = LocalDate.of(-4712, 1, 1)`, `MAX_DATE = LocalDate.of(5_874_897, 12, 31)`, `MIN_INSTANT = Instant.parse("-4712-01-01T00:00:00Z")` e `MAX_INSTANT = Instant.parse("+294276-12-31T23:59:59.999999Z")`; existem `shared/infrastructure/json/StrictDateTimeJson.kt`, `StrictDateTimeJsonApiTest`, `StrictDateTimeJsonAttackTest` e `EndOfDayStorableRangeAttackTest`. O corpo das regras, o `COMMAND_PAYLOAD_INVALID` e os demais testes não foram conferidos.
 
+*Nota do curador (2026-11-27):* o `ed0f5ab` se perdeu com a branch (H15, [[ZenyHotelManager - Estado por marco]]); a E18 foi refeita com o mesmo comportamento. Complementos e diferenças na subseção "Cursor e datas estritos: refação (M6 E18, 2026-11-17)", abaixo; na refação não existem `StrictDateTimeJsonAttackTest` nem `EndOfDayStorableRangeAttackTest` (há `StrictDateTimeJsonMapperTest`).
+
 ### NUL na chave de texto do cursor e coerção do Jackson (M6 E01, 2026-11-16)
 
 Origem: [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E01 - dd5e01e3]] (item 3; resumo do agente a partir do material do orquestrador do lote). Complementa o marcador "Paginação" do texto literal.
@@ -107,6 +109,109 @@ Origem: [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - **Para a pauta do `arquiteto`, sem mudança nesta etapa:** o Jackson do projeto converte escalares por coerção (`"name": 12` vira `"12"`, `"7"` e `7.5` viram `7` num campo inteiro), e o NUL no fim de um UUID ou de uma data em JSON é aparado. (Leitura do agente: isso convive com a leitura estrita de datas e instantes da E18, que trata só `LocalDate` e `Instant`, não os demais escalares.)
 
 *Nota do curador (conferência por `git` em 2026-11-16, só leitura, no `0d3eba1`):* `shared/Pagination.kt` tem a constante `NUL = '\u0000'` e existe `src/test/kotlin/com/zeny/hotel/shared/PageCursorTextKeyTest.kt`; a coerção do Jackson não foi conferida.
+
+### Cursor e datas estritos: refação (M6 E18, 2026-11-17)
+
+Origem: [[2026-11-17 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (refação) - 6f1c16c9]] (item 4; resumo do agente a partir do handoff e do plano). Complementa a subseção "Cursor e datas estritos: comportamento atual (M6 E18, 2026-11-15)", acima. A etapa está na branch `roadmap/m6-operacao-fechamento` (ver [[ZenyHotelManager - Estado por marco]], "M6 E18 (refação)").
+
+- Mesmo comportamento, refeito. `StorableRange`: datas de `-4712-01-01` a `+5874897-12-31`; instantes de `-4712-01-01T00:00:00Z` a `+294276-12-31T23:59:59.999999Z`, extremos inclusivos (piso efetivo do pgjdbc, e não `-4713-11-24`). `PageCursor.instant`/`localDate` recusam fora da faixa com `400 INVALID_CURSOR`; as 15 consultas e as pendências do `endofday` passam por eles.
+- Leitura estrita (`shared/infrastructure/json/StrictDateTimeJson.kt`, `JsonMapperBuilderCustomizer` com `leniency=false`): só texto, sem espaço nas pontas; data em `ISO_LOCAL_DATE` (ano com sinal aceito), instante em `ISO_INSTANT`. Número, epoch, data-hora numa data, array, objeto e `""` dão `400 VALIDATION_FAILED` com `INVALID_FORMAT` no campo, com caminho completo. Comando offline fora do formato volta `REJECTED COMMAND_PAYLOAD_INVALID`, sem efeito e sem ser guardado.
+- A ARCHITECTURE §7 registra a regra do `""` (`400 INVALID_FORMAT`; antes virava `null`) contra ausente e `null` ("sem valor").
+- O instante aceita deslocamento diferente de `Z` e `t`/`z` minúsculos (decisão (g)).
+- Na query string, a época numa **data** já é recusada; a época em ms vale só nos instantes. Datas em query string seguem lenientes no formato curto do locale (`13/11/25`); fora do alcance por cima dá `500` (`traces`, `audit-entries`, `card-pre-authorizations/expiring`) e abaixo do piso vira `-infinity` sem erro. Não há `@PathVariable` de data. *(Substituído pela M6 E20: query e caminho só ISO e dentro da faixa, subseção "Entrada estrita e `required` (M6 E20)", abaixo; nota do curador.)*
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `626de72`):* `shared/StorableRange.kt` tem os quatro extremos acima; `COMMAND_PAYLOAD_INVALID` está em `shared/OfflineSync.kt` e o KDoc de `shared/application/sync/OfflineCommands.kt` diz que essas recusas "não ficam guardadas"; existem `StrictDateTimeJsonApiTest`, `StrictDateTimeJsonMapperTest` e `CursorKeyRangeApiTest`; não há `EndOfDayQueries.requireStorable`. O texto da ARCHITECTURE §7 e o comportamento na query string não foram conferidos.
+
+### NUL no cursor de texto e pendências transversais da E01 refeita (M6 E01, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E01 (refação) - 3bd9134b]] (item 3; resumo do agente a partir do handoff e do plano). Complementa a subseção "NUL na chave de texto do cursor e coerção do Jackson (M6 E01, 2026-11-16)", acima, que descreve a execução perdida (o `0d3eba1` não existe mais; H15 em [[ZenyHotelManager - Estado por marco]]); a regra do NUL é a mesma.
+
+- `PageCursor.string` recusa chave com NUL com `400 INVALID_CURSOR`, em todas as listas por texto. Antes davam 500. (Entrou na Task 1 por ruling, no lugar de uma guarda local do `housekeeping`.)
+- Pendências transversais para o `arquiteto` (manutenção tipo E18), achadas na E01:
+  - o leitor JSON global trunca número fracionário em campo inteiro (`frequencyDays: 7.5` vira 7, `credits: 1.5` vira 1);
+  - `""` num UUID opcional vira `null`, então um `PUT` com `checklistTemplateId: ""` remove o vínculo em silêncio;
+  - `40P01` (deadlock) e `55P03` (`lock_timeout`) viram 500 no `ApiExceptionHandler` (exemplos: `PUT`s cruzados de faxinas no mesmo local; `reactivate` do tipo concorrendo com a desativação, que dá 412 sem `If-Match`);
+  - o contrato do projeto não marca `required` nos schemas de request (só em texto), então o SDK gera esses campos como opcionais.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `83a5839`):* em `shared/Pagination.kt`, `fun string(index: Int): String = keys.getOrNull(index)?.takeIf { NUL !in it } ?: throw invalid()`, com o KDoc "com NUL (U+0000), que o PostgreSQL não guarda num texto, `400 INVALID_CURSOR`"; o commit `4da1643` é "Move a recusa de NUL na chave de texto do cursor para o PageCursor (M6 E01, Task 1)". As quatro pendências não foram reproduzidas. O destino delas (E20 e E21) está na subseção da revisão do `arquiteto` de 2026-11-18, abaixo.
+
+### Erros, concorrência, contrato e datas: revisão do `arquiteto` (ARCHITECTURE §7, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento revisão do arquiteto (E04 e E19 a E22) - 86776ea1]] (item 5; resumo do despachante sobre a sessão do `arquiteto`). Complementa o texto literal e as subseções acima; as extensões marcadas "a cumprir" ainda não estão no código (são as etapas E20 e E21 do M6, em [[ZenyHotelManager - Estado por marco]], "M6 revisão do `arquiteto`"). H16, H19 e H20 são do usuário; o `409 CONCURRENT_UPDATE` e o `LocalTime` são da H21, do `arquiteto`, revisáveis.
+
+- **Erros** (ARCHITECTURE §7, linha "Erros"):
+  - Referência inexistente no corpo dá `400 …_UNKNOWN_…` (H16, decisão do usuário de 2026-11-17).
+  - Referência existente que viola regra dá `422`.
+  - Exceção confirmada pelo usuário (H19 c): quando a referência é validada contra um conjunto que depende da data (a escala), a ausência dá `422`. O único caso é `422 ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED` (M6 E03, D11).
+- **Concorrência:** `409 CONCURRENT_UPDATE` para `40P01`/`55P03` (a cumprir pela E21). *(Cumprida pela E21: subseção "`409 CONCURRENT_UPDATE` e idempotência no erro de trava (M6 E21)", abaixo; nota do curador.)*
+- **Contrato:** nos requests, o `required` é gerado do DTO, com a quebra única aceita na E20.
+- **Datas e valores**, extensão a cumprir pela E20:
+  - query e caminho aceitam só ISO-8601, com `400 VALIDATION_FAILED` apontando o parâmetro;
+  - `StorableRange` é recusado também no corpo e nos parâmetros;
+  - `LocalTime` passa a ter leitura estrita;
+  - fracionário em campo inteiro e `""` em UUID dão `400 VALIDATION_FAILED` com `INVALID_FORMAT`.
+- **Aviso ao front desktop** (hub, Próximos passos): quando a E20 entrar, `""` em UUID passa a dar `400`, e o SDK regenerado passa a exigir os campos `required`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `6a43f35`, commit posterior à captura com o mesmo `diff --stat`):* a ARCHITECTURE §7 tem, na linha "Erros", a regra "uma referência inexistente no corpo … dá `400`" e, na linha "Concorrência", "um deadlock (`40P01`) ou uma espera de trava além do `lock_timeout` (`55P03`) que escapa de um caso de uso dá `409 CONCURRENT_UPDATE`, retentável". As linhas "Contrato" e "Datas e valores" não foram lidas por inteiro.
+
+*Nota do curador (2026-11-27):* as extensões "a cumprir" de "Datas e valores" e "Contrato" foram cumpridas pela E20 (subseção "Entrada estrita e `required` (M6 E20)", abaixo; a quebra única do `required` **não foi usada**).
+
+### Entrada estrita e `required` (M6 E20, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E20 - 27e226dd]] (item 1; resumo do agente (escriba) do "Evidências e handoff" da seção "E20" do roadmap do M6 e da H20). Vale sobre as subseções "Cursor e datas estritos" acima e sobre o texto literal de "Contrato" e dos DTOs onde divergem. Estado da etapa em [[ZenyHotelManager - Estado por marco]] ("M6 E20"); envelope offline em [[ZenyHotelManager - Sincronização offline]]. As decisões (a) a (g) da E20 são do orquestrador pela opção recomendada, revisáveis.
+
+**Corpo JSON estrito** (mapeador em `shared/infrastructure/json/StrictDateTimeJson.kt`, o mesmo da API e dos payloads offline)
+- `LocalDate` e `Instant` fora do `StorableRange` dão `400 VALIDATION_FAILED` com `INVALID_FORMAT` no campo (offline: `REJECTED COMMAND_PAYLOAD_INVALID`). Fecha a regressão (e) da E18.
+- `LocalTime` só aceita `HH:mm` ou `HH:mm:ss`.
+- Número fracionário (inclusive `7.0` e notação científica) em `Int`, `Long` e `Short` dá `INVALID_FORMAT`. Inteiro em texto (`"7"`) segue aceito (D4). `Byte` e `BigInteger` ficam fora (nenhum DTO os usa).
+- `""` ou texto em branco em `Int`, `Long`, `Short`, `Boolean` e UUID dá `INVALID_FORMAT`; o UUID só aceita a forma canônica de 36 caracteres (a forma base64 deixa de valer). Para "sem valor", omita o campo ou mande `null`.
+- Primitivo Kotlin ausente ou `null` dá `REQUIRED` (antes `INVALID_FORMAT`). O reconhecimento depende do texto "Missing required creator property" do Jackson, preso pelo `RequiredRequestPropertiesApiTest`.
+
+**Query e caminho** (`shared/web/StrictParameterFormats.kt`, conversão do Spring MVC, não do Jackson)
+- Conversores estritos de `LocalDate` e `Instant` para todo `@RequestParam` e `@PathVariable`: só ISO e dentro do `StorableRange`; o resto dá `400` com o parâmetro em `errors[]`. Saiu o único `@DateTimeFormat`, que aceitava deslocamento.
+- `?param=` vazio num parâmetro opcional segue "ausente" (D2).
+- O período de query convertido em instante é limitado ao alcance do `timestamptz`, para não dar 500 entre `+294277` e o teto da data (I1 da revisão final).
+- A regra "ISO + faixa" mora em dois lugares (Jackson e MVC); pauta do `arquiteto`.
+
+**Regra do `required` nos dois sentidos** (`OpenApiCustomizer` `RequiredRequestProperties`, no `shared`; `RequiredRequestPropertiesContractTest` a prende para todos os schemas futuros)
+- Um campo de request é `required` quando tem `@NotNull`, `@NotBlank` ou `@NotEmpty` no campo ou no getter, ou é propriedade Kotlin não anulável sem valor padrão. O resto não sai `required`.
+- D1 (premissa da H20 d corrigida): o contrato já marcava `required` (111 dos 115 schemas de corpo), inclusive em propriedades com valor padrão. Resultado: nenhum `required` acrescentado e **34 retirados** (campos com valor padrão). A quebra única que a H20 d aceitava **não foi usada**; o oasdiff dá "Nenhuma mudança incompatível (nível ERR) em /api/v1".
+- D5: schemas que alguma resposta alcança (17, entre eles `ChecklistSectionDto`, `ChecklistItemDto`, `ApplicabilityRuleDto`) não perdem `required`. Alternativas descartadas: separar os DTOs; aceitar o `ERR` de resposta.
+- I3 refinada: nos DTOs **exclusivos** de alteração ou substituição, o valor padrão que sobrescreveria o estado gravado saiu e o campo ficou obrigatório: `TransactionCodeUpdateRequest.serviceChargeApplies`, `ReplaceChecklistAnswersRequest.answers`, `UpdateChecklistTemplateRequest.sections`/`applicability`, `PriceValuesRequest.children`, `RatePlanUpdateRequest.packageIds`, `ReservationChangeRequest.childAges`/`nightlyRates`, `RoomBlockChangeRequest.allocations`, `SchedulePatternRequest.weekdays`. O mesmo quando o domínio recusa o próprio padrão (continuam `required` como na `main`): `CreateChecklistTemplateRequest.sections`, `BookingRequest.reservations`, `RoomingListRequest.reservations`, `OverbookingLimitRequest.roomTypeIds`, `RoomBlockRequest.allocations`.
+- DTOs compartilhados entre criação e alteração mantêm o padrão, e num `PUT` o campo omitido ainda é sobrescrito por ele: `CashPointRequest.blindClose`, `RoomTypeRequest`/`RoomRequest.featureIds`, `displayOrder`, `PackageRequest.includedInRate`, `GuestProfileRequest.vip`, `ChecklistRoutineRequest.weekdays`. Pauta do `arquiteto` (separar os DTOs).
+- D3: o `nullable: true` dos campos obrigatórios ficou (tirá-lo seria outro `ERR`).
+- **Padrão para DTOs novos (E04 em diante):** um campo opcional é anulável sem anotação ou tem valor padrão; num DTO só de alteração, o padrão não pode sobrescrever o estado.
+
+**Códigos de erro que mudaram (avisar o front desktop)**
+- `""` ou texto em branco em UUID, inteiro ou booleano: passa a `400 INVALID_FORMAT`.
+- Forma base64 de UUID: deixa de ser aceita.
+- Primitivo ausente ou `null`: de `INVALID_FORMAT` a `REQUIRED`.
+- Data fora do `StorableRange` no corpo de `POST /end-of-day/runs`: de `409 END_OF_DAY_DATE_MISMATCH` a `400 INVALID_FORMAT` (o teto exato segue 409).
+- Data ou instante fora da faixa em corpo, query ou caminho: `400` com o campo em `errors[]`.
+- O SDK regenerado trata como opcionais os 34 campos com valor padrão.
+
+**Menores:** `@param:` e `@field:` duplicados em `SyncCommandRequest`; um padrão solto `includedInRate = false` em `PackageResponse` (`rates/web/RatesDtos.kt:363`, resposta, sem efeito no contrato).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no merge `9dd7012`, que levou a E20 à `main`):* existem `shared/infrastructure/json/StrictDateTimeJson.kt`, `shared/web/StrictParameterFormats.kt`, `shared/web/RequiredRequestProperties.kt`, `shared/UnboundedInstant.kt` e os testes `StrictDateTimeJsonApiTest`, `StrictDateTimeJsonMapperTest`, `RequiredRequestPropertiesContractTest` e `RequiredRequestPropertiesApiTest`; não há `@DateTimeFormat` em `src/main`. A contagem dos `required` (111 de 115; 34 retirados), as linhas dos DTOs e o resultado do oasdiff não foram conferidos.
+
+### `409 CONCURRENT_UPDATE` e idempotência no erro de trava (M6 E21, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (item 1; resumo do agente (escriba) do "Evidências e handoff" da seção "E21"). Complementa as linhas "Concorrência" e "Idempotência" da ARCHITECTURE §7 e o texto literal acima; cumpre a extensão "a cumprir pela E21" da subseção da revisão do `arquiteto`. O `lock_timeout` está em [[ZenyHotelManager - Ambiente, banco, chaves e build]]; estado em [[ZenyHotelManager - Estado por marco]] ("M6 E21"). Decisões (a) a (c) da E21 do orquestrador pela opção recomendada, revisáveis.
+
+**`409 CONCURRENT_UPDATE`** (complementa "Concorrência")
+- O `ApiExceptionHandler` reconhece `40P01` (deadlock) e `55P03` (`lock_timeout`) pelo SQLSTATE de qualquer `java.sql.SQLException` da cadeia, inclusive o `getNextException`, com teto de 64 elos. Antes era `500`.
+- Responde `409`, retentável, com o código estável `CONCURRENT_UPDATE`, sem a mensagem nem o detalhe do banco.
+- Loga o método, o caminho, a cadeia de classes e o SQLSTATE (sem a mensagem). Conta as ocorrências na métrica `zeny.api.concurrent.updates{sqlstate}`.
+- Não muda: a `UnexpectedRollbackException`, que não traz a causa, segue `500`; a retomada do `endofday` mantém o tratamento próprio do `55P03`; no protocolo offline a exceção segue `COMMAND_FAILED` (reenviar). `40001` (serialização) e `57014` (`statement_timeout`) ficaram fora do `409`.
+- O contrato só mudou a descrição do `code` (oasdiff: sem `ERR`).
+
+**Idempotência (D4)** (altera o "guardada por 24h" do texto literal nesse caso)
+- No `409 CONCURRENT_UPDATE` a chave de idempotência é **liberada**: o tratador grava um atributo de requisição e o `IdempotencyFilter` libera a chave só com ele. O reenvio com a mesma chave executa de novo. Um `409` de outro código continua guardado por 24h.
+- Alternativa descartada: manter guardada e pedir chave nova. *(D4 confirmada pelo usuário na H22 (a), fim do lote E20–E06; nota do curador.)*
+- Inventário dos `@Idempotent` (testador): só o fechamento do dia confirma efeito antes de um ponto em que um erro de trava pode escapar; nesse caso o reenvio cai em `409 END_OF_DAY_RUN_EXISTS` (RN-21), sem efeito duplicado.
+- Para a E04 e seguintes: um deadlock ou `lock_timeout` que escapa vira `409 CONCURRENT_UPDATE` sem código local.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `CONCURRENT_UPDATE` está em `shared/DomainErrors.kt`; o KDoc do `ApiExceptionHandler` descreve o `409` e o contador, cuja constante é `CONCURRENT_UPDATES = "zeny.api.concurrent.updates"`. O teto de 64 elos e a liberação da chave no `IdempotencyFilter` não foram conferidos.
 
 ---
 
@@ -122,3 +227,9 @@ Origem: [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-11-15 — [[2026-11-15 - ZenyHotelManager - atualização arquitetura §7 resposta que varia com a permissão - 77927cd7]] (capture_id: 77927cd7-51b9-4718-b108-048c262be5c7): regra da ARCHITECTURE §7 na redação do `arquiteto` (`5e06f16`) e correção do motivo de não usar `additionalProperties: false`; nota do curador com a conferência por `git`.
 - 2026-11-16 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E18 - a68d398b]] (capture_id: a68d398b-2037-4b20-af27-8039b163ae0e): faixa do cursor (`StorableRange`), leitura estrita de `LocalDate` e `Instant`, comando offline `COMMAND_PAYLOAD_INVALID` e pendências (item 2 da captura), na subseção nova "Cursor e datas estritos: comportamento atual", que substitui a da decisão de 2026-11-13 (mantida com marca); remissões nos marcadores "Paginação" e "Contrato"; nota do curador com a conferência por `git`.
 - 2026-11-16 — [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E01 - dd5e01e3]] (capture_id: dd5e01e3-3041-431b-81f8-3b801eec3fff): NUL recusado em chave de texto do cursor e coerção de escalares do Jackson para a pauta do `arquiteto` (item 3 da captura); nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-17 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (refação) - 6f1c16c9]] (capture_id: 6f1c16c9-e829-439f-8fdd-15aec4417f56): E18 refeita: faixa, leitura estrita com `ISO_LOCAL_DATE`/`ISO_INSTANT`, regra do `""` na §7, decisão (g) e comportamento na query string (item 4 da captura), na subseção nova "Cursor e datas estritos: refação"; marca do curador na subseção da execução perdida; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E01 (refação) - 3bd9134b]] (capture_id: 3bd9134b-ce47-42ae-b409-5e8e182f322b): E01 refeita: `PageCursor.string` recusa NUL e as quatro pendências transversais para o `arquiteto` (item 3 da captura), na subseção nova "NUL no cursor de texto e pendências transversais da E01 refeita"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento revisão do arquiteto (E04 e E19 a E22) - 86776ea1]] (capture_id: 86776ea1-07fd-4682-b36c-4312bf66cf9d): linhas "Erros", "Concorrência", "Contrato" e "Datas e valores" da ARCHITECTURE §7 revistas pelo `arquiteto` (H16, exceção H19 c, `409 CONCURRENT_UPDATE`, `required`, extensões da E20; item 5 da captura), na subseção nova "Erros, concorrência, contrato e datas: revisão do `arquiteto`"; nota do curador com o commit `6a43f35`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E20 - 27e226dd]] (capture_id: 27e226dd-e4c5-4d42-9a04-dae7a516e8ad): entrada estrita no corpo, na query e no caminho, regra do `required`, códigos de erro que mudaram e padrão de DTO novo (item 1 da captura), na subseção nova "Entrada estrita e `required` (M6 E20)"; marcas do curador na subseção da refação da E18 e na da revisão do `arquiteto`; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (capture_id: 52521260-781d-465d-9991-c873f2c57f20): `409 CONCURRENT_UPDATE` para `40P01`/`55P03` e chave de idempotência liberada nesse caso (D4) (item 1 da captura), na subseção nova "`409 CONCURRENT_UPDATE` e idempotência no erro de trava (M6 E21)"; marca do curador na linha "Concorrência" da revisão do `arquiteto`; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento fim do lote E20-E06 - 15af1b35]] (capture_id: 15af1b35-b0ff-42ad-afc6-fd2f5deb26ba): H22 (a), a chave liberada no `409 CONCURRENT_UPDATE` confirmada pelo usuário, anotada na subseção da E21.

@@ -118,6 +118,45 @@ Origem: [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 *Nota do curador (conferência por `git` em 2026-11-16, só leitura, no `0d3eba1`):* existem `housekeeping/HousekeepingPermissions.kt` e `HousekeepingPermissionsTest`; o `0d3eba1` é "Atualiza os grants esperados dos modelos de papel com o housekeeping (E01)". O conteúdo não foi lido. Na ponta da branch (`adba5e3`, M6 E02 `#em-andamento`, sem captura), há o commit `87c986c` "Atualiza as listas exaustivas de permissões com as de tarefas (E02)": permissões de tarefas ainda não descritas aqui.
 
+*Nota do curador (2026-11-27):* os commits citados nesta subseção (`0d3eba1`, `adba5e3`, `87c986c`) são da **execução perdida** (H15, [[ZenyHotelManager - Estado por marco]]). As permissões são as mesmas na E01 refeita; complementos na subseção "Permissões do `housekeeping`: refação", abaixo.
+
+### Permissões do `housekeeping`: refação (M6 E01, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E01 (refação) - 3bd9134b]] (item 5; resumo do agente a partir do handoff e do plano). Complementa a subseção "Permissões do `housekeeping`", acima.
+
+- Permissões novas `housekeeping.config.read` e `housekeeping.config.manage`, só de escopo `ALL`, não sensíveis, definidas no objeto `HousekeepingPermissions` (`PermissionDefinition.templates`, como em `ChecklistsPermissions.kt`) e expostas pelo `@Bean ModulePermissions` no `application`, sem editar `iam` nem `shared`. Entram nos modelos **Gerente** e **Governanta**.
+- A autorização (`authz.require` na `application`) vem antes de qualquer checagem que revele estado: antes de `404`, `409`, dos `400 …UNKNOWN_…` e dos `422`, que revelariam se um tipo de UH, modelo ou local existe.
+- **Ordem observada:** um corpo malformado (por exemplo `"credits":[null]`) dá `400` antes de `403`, porque a validação de forma do Jackson e do Bean Validation vem antes da permissão. Isso não revela estado.
+- Trilha (`@Audited`, retrato só da configuração): `housekeeping.cleaning-type.<create|update|deactivate|reactivate>` e `housekeeping.scheduled-cleaning.<create|update|deactivate|reactivate>`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `83a5839`):* `housekeeping/HousekeepingPermissions.kt` declara `CONFIG_READ = PermissionCode("housekeeping.config.read")` e `CONFIG_MANAGE = PermissionCode("housekeeping.config.manage")`; `5e49b34` é "Atualiza o AuthorizationTest com as permissões de housekeeping do Gerente (M6 E01, Task 1)". Modelos de papel e ordem das checagens não foram conferidos.
+
+### Permissões das tarefas de governança (M6 E02, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E02 - f7e6203c]] (item 5; resumo do agente a partir do handoff e do plano). API das tarefas em [[ZenyHotelManager - Módulo housekeeping]] ("Tarefas de governança (M6 E02)").
+
+- `housekeeping.tasks.read` e `housekeeping.tasks.request`, só escopo `ALL`, nos modelos Gerente, Governanta e Recepção (via `PermissionDefinition.templates` do módulo). Sem a permissão, `403` antes de qualquer `400 UNKNOWN`, `404`, `409` ou `422`. A geração automática não é uma permissão: roda como ator sistema.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `c2ae72a`):* `HousekeepingPermissions.kt` declara `TASKS_READ = PermissionCode("housekeeping.tasks.read")` e `TASKS_REQUEST = PermissionCode("housekeeping.tasks.request")`. Os modelos de papel não foram conferidos.
+
+### Permissão da distribuição de tarefas (M6 E03, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (item 5; resumo do agente a partir do handoff e do plano; D10 do orquestrador, revisável). Plano em [[ZenyHotelManager - Módulo housekeeping]] ("Distribuição: AssignmentPlan (M6 E03)").
+
+- Permissão nova `housekeeping.assignments.manage` (D10): só escopo `ALL`, não sensível, nos modelos Gerente e Governanta. Sem ela, `suggest`, `PATCH` e `publish` dão `403` antes de qualquer recusa de estado. A leitura do plano exige `housekeeping.tasks.read` (a mesma do tópico `housekeeping`). A atribuição só vale para quem está escalado.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `41d9dcc`):* `HousekeepingPermissions.kt:33` declara `ASSIGNMENTS_MANAGE = PermissionCode("housekeeping.assignments.manage")`. Os modelos de papel não foram conferidos.
+
+### Permissão de execução da tarefa: escopo `OWN` e ordem das recusas (M6 E04, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (item 5; resumo do agente (escriba) do handoff e do plano da E04; decisão (i) do orquestrador, revisável). Complementa escopos e ordem das recusas. A permissão no módulo está em [[ZenyHotelManager - Módulo housekeeping]] ("Execução da tarefa (M6 E04)").
+
+- `housekeeping.tasks.execute` é a primeira permissão do `housekeeping` com `OWN`.
+- Com `OWN`, tarefa alheia e tarefa inexistente dão o **mesmo** `403 RESOURCE_OUT_OF_SCOPE` (mesmo `code` e `detail`), sem revelar a existência; isso diverge de propósito do `checklists`, que dá `404` fora do escopo na leitura (decisão (i), D1: é escrita). Implementação sugerida e adotada: `authorization.require(EXECUTE, OwnedResource.of(emptyList()))`, sem importar o `iam`.
+- Ordem das recusas: `428` (sem `If-Match`) antes de `403`, e `403` antes de `404`, `409` e `412`.
+- Ressalva ao `arquiteto`: o `403` da tarefa alheia pode virar `409 CONCURRENT_UPDATE` se outra transação segurar a linha além do `lock_timeout` (vazamento marginal de existência, aceito pela D9).
+- Testes: `HousekeepingTaskExecutionPermissionsTest`, `HousekeepingTaskExecutionAttackTest` (o `complete`), `HousekeepingPermissionsTest`.
+
 ---
 
 ## Proveniência
@@ -135,3 +174,7 @@ Origem: [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-11-15 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E17 - cb3979d0]] (capture_id: cb3979d0-82db-4bb4-bf98-0a7b8630e398): decisão sobre a E15 (h) dada como implementada na M6 E17 (corpo das escritas do `guests` condicionado a `guests.profiles.read`, item 1 da captura).
 - 2026-11-15 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E17 (revisão humana) - 4ab01eb7]] (capture_id: 4ab01eb7-f60b-483f-8ae1-66de5753d21c): corpo mínimo `{id, restricted}` aprovado pelo usuário (H14 (b)).
 - 2026-11-16 — [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E01 - dd5e01e3]] (capture_id: dd5e01e3-3041-431b-81f8-3b801eec3fff): permissões `housekeeping.config.read` e `housekeeping.config.manage` (item 5 da captura), na subseção nova "Permissões do `housekeeping`"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E01 (refação) - 3bd9134b]] (capture_id: 3bd9134b-ce47-42ae-b409-5e8e182f322b): E01 refeita: declaração das permissões, autorização antes dos `400 …UNKNOWN_…`, ordem observada "400 antes de 403" e trilha (item 5 da captura), na subseção nova "Permissões do `housekeeping`: refação"; marca do curador na subseção anterior; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E02 - f7e6203c]] (capture_id: f7e6203c-7ba7-4e92-be3d-8a8344202972): `housekeeping.tasks.read` e `housekeeping.tasks.request` e geração como ator sistema (item 5 da captura), na subseção nova "Permissões das tarefas de governança"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (capture_id: 493d72a8-ca6c-4287-87d7-34dd52154c9f): `housekeeping.assignments.manage` (item 5 da captura), na subseção nova "Permissão da distribuição de tarefas"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (capture_id: 44c67e4e-867b-4045-bb52-bb01b5332fff): `housekeeping.tasks.execute` com `OWN`, o mesmo `403` para tarefa alheia e inexistente, ordem das recusas e ressalva do `409` sob trava (item 5 da captura), na subseção nova "Permissão de execução da tarefa (M6 E04)".

@@ -83,6 +83,12 @@ Origem: [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - **Nota obrigatória para o M6 (acima) cumprida na E11:** a etapa `room-charges` do fechamento usa as chaves `reservations.reservation:<id>:<noite>:room`, `…:<noite>:package:<packageId>` e `…:<noite>:tourism-fee` (e `…:<data>:no-show` para a multa), com `PostingSource.END_OF_DAY`; hospedagem e pacotes inclusos sem taxa de serviço (RN-11). O lançamento do check-out e o do fechamento na mesma data usam a mesma chave e não duplicam (testado com os dois caminhos reais). Regra das cobranças em [[ZenyHotelManager - Módulo reservations (inventário, disponibilidade e reservas)]] ("M6 E11"); etapas em [[ZenyHotelManager - Módulo endofday]].
 - Uma nota técnica da E11 propõe um sinal explícito de "criado ou existente" no `BillingApi.post`, o que muda o contrato do `billing`: ver "Notas técnicas deixadas pela E11" em [[ZenyHotelManager - Módulo endofday]].
 
+### Novo consumidor da `BillingApi.post`: cobrança de dano do `housekeeping` (M6 E06, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (item 3; resumo do agente (escriba) do handoff e do plano da E06; decisão (a) do orquestrador, revisável). A cobrança está em [[ZenyHotelManager - Módulo housekeeping]] ("Achados e perdidos e danos (M6 E06)").
+
+- Novo consumidor da `BillingApi.post`: o `housekeeping` (cobrança de dano, `.../charge`), com `sourceReference` `housekeeping.damage:<id>` (idempotente pelo índice `posting_source_reference_uk`), **sem taxa de serviço** (`Percent.ZERO`, como os pacotes do check-out, H5), `PostingSource.MANUAL`, código de transação de `kind` `CHARGE` ou `PENALTY` escolhido na revisão, descrição fixa "Dano na UH <número>" e data operacional corrente (RF-FEC-05). A conta é validada pelo `housekeeping` (`BillingApi.folio`/`foliosOf` com `FolioOwner` `RESERVATION`: aberta e da reserva vinculada). A cobrança não passa pela `billing.postings.create` (risco aceito: um papel com só `housekeeping.damages.manage` lança até 99 999,99 na conta de qualquer reserva hospedada; fica limitado pela trilha).
+
 ---
 
 ## Proveniência
@@ -92,3 +98,4 @@ Origem: [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-10-23 — [[2026-10-23 - ZenyHotelManager - atualização m5-recepcao-fnrh integração E04 a E06 - b2046daa]] (capture_id: b2046daa-2cdb-4680-ae03-6f388769bca4): integração da E04 à `main` (`4a91340`).
 - 2026-11-15 — [[2026-11-12 - ZenyHotelManager - atualização m5-recepcao-fnrh E12 - 2c135bbf]] (capture_id: 2c135bbf-8248-4987-a617-dcb3fa94c0a5): dependências do `billing` em 2026-11-12 (G12), em "Atualizações por capturas".
 - 2026-11-15 — [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E11 - df23f14d]] (capture_id: df23f14d-ec3c-4fa2-aa75-462913ddaf5e): `stamp()` na data travada, nenhum lançamento em data fechada, nota obrigatória para o M6 cumprida pelas chaves do fechamento e nota técnica do no-show repetido (itens 2, 4 e 6 da captura), na subseção "M6 E11".
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (capture_id: 877344cc-c11a-4746-bb4e-acf32fcf7e8c): o `housekeeping` como consumidor da `BillingApi.post` na cobrança de dano, sem taxa de serviço, e o risco aceito (item 3 da captura), na subseção nova "Novo consumidor da `BillingApi.post`: cobrança de dano do `housekeeping` (M6 E06)".

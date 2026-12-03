@@ -38,8 +38,49 @@ Texto literal do `CLAUDE.md` do repositório, linhas 198–219, no commit `a6c0f
     - **API pública** (`RoomsApi`, sem checar permissão; o step-up é de quem chama): `outOfOrder(id)`, `outOfOrderPeriods(from, to, roomId?)` (os que bloqueiam algum dia do intervalo, em ordem de início), `openOutOfOrder(roomId, kind, OutOfOrderRequest)` e `releaseOutOfOrder(id, source)` (a `RoomStatusSource` do histórico do retorno), com as mesmas regras, auditoria e evento. Ids `OutOfOrderId`; tipos `OutOfOrderKind`, `OutOfOrderPeriod` e `OutOfOrderRequest` na raiz.
   - **Testes:** `RoomsApiTest` (com `RoomsTestSupport`, que cria característica, tipo, UH e área pela API como o administrador): os quatro cadastros, as características pré-carregadas, cada recusa, a corrida de dois números iguais (409, nunca 500), o trigger contra `DELETE` e a API pública. Um teste que edite uma característica pré-carregada devolve o código e o nome originais no fim (o banco é compartilhado). `RoomStatusDomainTest` (a tabela estado × operação da SPEC §8.4 inteira, ocupação, sinalização, RN-09 e RN-05) e `RoomStatusApiTest` (com `@EnableScenarios` e um listener de teste, `RoomStatusListenerConfiguration`: painel, mudança manual, sinalização, API pública com o histórico, discrepâncias, as duas corridas, o evento pelo outbox e o *append-only*). Discrepâncias nos testes: filtre pelas UHs do próprio teste (o banco é compartilhado). `OutOfOrderDomainTest` (validação, RN-07, sobreposição, edição, liberação, status de retorno e RN-05) e `OutOfOrderApiTest` (com `@EnableScenarios` e `OutOfOrderListenerConfiguration`: step-up com `IamTestSupport.setPin` e sessão fixa, auditoria com o aprovador, RN-07, sobreposição pela API, pela API pública, pela corrida e por SQL direto, edição com `If-Match`, liberação com o histórico, painel e o evento nas três ações). As datas dos testes partem da `HotelApi.currentBusinessDate()` (o `BusinessDateTest` a avança no banco compartilhado).
 
+## Atualizações por capturas
+
+Texto das capturas de atualização publicadas pelo orquestrador dos lotes no repositório, integrado sem resumo nem reescrita. Vale sobre o texto literal acima quando trata do mesmo assunto. As notas do curador estão marcadas como tal.
+
+### Operações condicionais para a governança (M6 E04, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (item 2; resumo do agente (escriba) do handoff e do plano da E04). Complementa a "API pública" (`RoomsApi`), acima. Quem chama é a conclusão da tarefa em [[ZenyHotelManager - Módulo housekeeping]] ("Execução da tarefa (M6 E04)").
+
+Operações condicionais novas na `RoomsApi`, que decidem com a linha da UH travada (precedente `markOccupiedIfReady`), sem permissão (quem chama se autoriza):
+- `markCleanIfDirty`: leva Suja a Limpa (com ou sem inspeção pendente) e devolve se mudou; UH já Limpa, com inspeção pendente ou Inspecionada devolve "não mudou". Complementa o texto "uma UH já limpa... não volta a limpa" (`markClean`), que continua valendo.
+- `setServiceFlagIfOccupied`: liga o sinal de serviço (não perturbe) só numa UH ocupada; numa UH vaga não faz nada, em vez do `422 ROOM_NOT_OCCUPIED` do `setServiceFlag`. Origem `TASK`.
+- `recordObservation`: a observação de ocupação da governança (RF-UH-08, antes só por endpoint com `rooms.status.observe`) passa a ter método na API pública, chamado pela conclusão; a discrepância aparece nas discrepâncias do `rooms`. Teste: `RoomsApiHousekeepingOperationsTest`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `rooms/RoomsApi.kt` declara `markCleanIfDirty`, `setServiceFlagIfOccupied` e `recordObservation`. Os corpos não foram lidos.
+
+### Operações condicionais da inspeção, com status antes e depois (M6 E05, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E05 - 43fe5d8e]] (item 2; resumo do agente (escriba) do handoff e do plano da E05). Complementa a subseção "Operações condicionais para a governança (M6 E04)", acima. Quem chama é a inspeção em [[ZenyHotelManager - Módulo housekeeping]] ("Inspeção e liberação da UH (M6 E05)").
+
+Quatro operações condicionais novas na `RoomsApi`, todas decididas **com a linha da UH travada** e devolvendo `RoomStatusOutcome` com o status antes e depois (incluindo `readyForCheckIn`, RN-05); mudam a UH só quando a condição vale, senão a deixam como está:
+- `markInspectedIfPending`: UH Limpa com inspeção pendente -> Inspecionada.
+- `rejectInspectionIfPending`: reprovação da inspeção pendente -> UH Suja.
+- `markInspectedIfClean`: UH Limpa **sem** pendência -> Inspecionada (voluntária; com pendência o `housekeeping` recusa com `HOUSEKEEPING_INSPECTION_USE_TASK`).
+- `markCleanIfDirtyWithStatus`: variante da `markCleanIfDirty` da E04 que devolve antes e depois; a assinatura atual da `markCleanIfDirty` ficou intacta (para não quebrar o `RoomsApiHousekeepingOperationsTest`) e a conclusão da E04 passou a usar a variante.
+
+Teste: `RoomsApiInspectionOperationsTest`. A prontidão (RN-05) continua do `rooms`; o evento/mensagem de status é o `rooms.room-status` já existente (nada novo no `rooms` para o SSE).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `rooms/RoomsApi.kt` declara `markInspectedIfPending`, `rejectInspectionIfPending`, `markInspectedIfClean` e `markCleanIfDirtyWithStatus`. A forma de `RoomStatusOutcome` não foi conferida.
+
+### OOO/OOS aberto e liberado pela OS de manutenção (M6 E07, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E07 - 6f2fe13e]] (item 2; resumo do agente a partir do handoff e do plano da E07). **Complementa** o OOO/OOS do texto literal. A OS está em [[ZenyHotelManager - Módulo maintenance]] ("Bloqueio da UH").
+
+- A OS de manutenção abre o período pela `RoomsApi.openOutOfOrder` e o libera ao concluir ou cancelar pela `releaseOutOfOrder(id, RoomStatusSource.MANUAL)`. Decisão U1: o enum publicado `RoomStatusSource` e a restrição do banco não mudam (precedentes M4 H6 e M5 H13); a proveniência fica na trilha `maintenance.*`. O `rooms` não mudou na E07.
+- Dívida (para o `arquiteto`): o `rooms` responde `412 PRECONDITION_FAILED` quando perde a corrida otimista no período (por exemplo, liberação manual contra conclusão da OS). A convenção da E21 seria `409 CONCURRENT_UPDATE`. A E07 aceitou o `412` nos testes de corrida.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura):* o commit `cdb690f` ("Aceita o 412 da liberação manual que perde a corrida …", 2026-11-19 18:51) é o que leva o `412` aos testes de corrida da E07. O código do `rooms` não foi relido.
+
 ---
 
 ## Proveniência
 
 - 2026-10-22 — [[2026-10-22 - ZenyHotelManager - Módulo rooms - 91217936]] (capture_id: 91217936-33cb-4729-bf6f-80ca33aa1658): texto literal do `CLAUDE.md` do repositório ZenyHotelManager (linhas 198–219, commit `a6c0f03`), integrado sem alteração; o tipo Knowledge em `20 Knowledge/` foi escolhido pelo usuário no processamento.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (capture_id: 44c67e4e-867b-4045-bb52-bb01b5332fff): operações condicionais `markCleanIfDirty`, `setServiceFlagIfOccupied` e `recordObservation` da `RoomsApi` (item 2 da captura), na seção nova "Atualizações por capturas"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E05 - 43fe5d8e]] (capture_id: 43fe5d8e-211c-42fa-86ba-ac59160bb200): `markInspectedIfPending`, `rejectInspectionIfPending`, `markInspectedIfClean` e `markCleanIfDirtyWithStatus` com `RoomStatusOutcome` (item 2 da captura), na subseção nova "Operações condicionais da inspeção (M6 E05)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E07 - 6f2fe13e]] (capture_id: 6f2fe13e-8f13-477e-8a2f-e3a43ae2f8d2): OOO/OOS aberto e liberado pela OS (`openOutOfOrder`, `releaseOutOfOrder` com `MANUAL`, U1) e dívida do `412` na corrida do período (item 2 da captura), na subseção nova "OOO/OOS aberto e liberado pela OS de manutenção (M6 E07)"; nota do curador com o commit `cdb690f`.

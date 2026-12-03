@@ -136,6 +136,43 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - **Pendência:** quatro jobs ainda **capturam e logam a própria falha com a mensagem** (ARCHITECTURE §16), fora do tratador novo, que só vê o que escapa: `FileOrphanPurgeJob.kt:36`, `ProvisionalReservations.kt:88`, `InventoryHorizonJob.kt:32` e `OutboxMetrics.kt:74`. Entram na etapa de manutenção sugerida ao `arquiteto` ([[ZenyHotelManager - Estado por marco]], "M6 E18").
 - A captura repete o achado da E16 sobre a chave de MDC `service` ou `process` no log ECS de `prod`; está na subseção "Chave de MDC com raiz reservada do ECS", acima, e não foi duplicado.
 
+*Nota do curador (2026-11-27):* esta subseção veio da execução perdida da E18 (H15, [[ZenyHotelManager - Estado por marco]]). A E18 refeita mantém o logger do ShedLock em `OFF` e a mesma pendência dos quatro jobs (captura 6f1c16c9, itens 2 e 8, integrada em [[ZenyHotelManager - Eventos e jobs]]); o destino dela é a E21, subseção abaixo.
+
+### Logs restantes e ShedLock na E21 (revisão do `arquiteto`, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento revisão do arquiteto (E04 e E19 a E22) - 86776ea1]] (item 8; resumo do despachante sobre a sessão do `arquiteto`). *(Nota do curador, 2026-11-27: implementado pela E21, subseção "Logs sem mensagem do banco na E21", abaixo.)* **Planejado, ainda não implementado** (quando a captura foi escrita): é o escopo da etapa nova M6 E21 ("Erros de trava e logs restantes"; [[ZenyHotelManager - Estado por marco]], "M6 revisão do `arquiteto`"). Resolve a decisão (d) da E18 e a pendência da subseção anterior.
+
+A E21:
+- troca o `OFF` do logger `JdbcTemplateStorageAccessor` do ShedLock por um filtro que descarta só os eventos com exceção;
+- tira a mensagem do log de `OutboxMetrics`, `FileOrphanPurgeJob`, `ProvisionalReservations` e `InventoryHorizonJob`;
+- captura a `JOSEException` em `FcmPushGateway.requestAccessToken`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `6a43f35`):* o índice do roadmap tem a E21 com "`409 CONCURRENT_UPDATE` para deadlock e `lock_timeout`; quatro jobs sem mensagem no log; filtro no lugar do `OFF` do ShedLock; `JOSEException` capturada no FCM". A execução da E21 tem captura própria ainda na Inbox, fora desta rodada.
+
+### Logs sem mensagem do banco na E21 (M6 E21, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (item 4; resumo do agente (escriba) do handoff da E21). Complementa "Valores do banco fora do log" do texto literal e cumpre o escopo da subseção "Logs restantes e ShedLock na E21", acima. Detalhe do filtro e dos jobs em [[ZenyHotelManager - Eventos e jobs]] ("Cadeia de classes nos logs de falha e filtro do ShedLock (M6 E21)").
+
+- Passaram a logar só classes (sem a mensagem): o tratador do `409`, os quatro jobs, o FCM, o agendador e o ShedLock (com o filtro).
+- Nota ao `arquiteto`: caminhos que **ainda logam a exceção inteira**, com o texto do PostgreSQL (sem o DETAIL): `OfflineCommands.kt:305` (`COMMAND_FAILED`, que passa a disparar mais com o `lock_timeout`), `IdempotencyFilter.kt:202` e `:217`, e o caminho `500` do `ApiExceptionHandler`.
+- *Remissão do curador:* a métrica nova `zeny.api.concurrent.updates{sqlstate}` (item 1 da captura) está em [[ZenyHotelManager - Convenções de API]].
+
+### Gate do M6 em `docker/gate/` (M6 E12, 2026-11-20)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 - cd8a9129]] (item 3; resumo do agente a partir do handoff da E12; o `docker/gate/README.md` não foi lido por ele). **Complementa** a subseção "Compose isolado do gate (M5 E12)", com a parte do gate do M6. Estado do gate em [[ZenyHotelManager - Estado por marco]] ("M6 E12"); o Menor do `EndOfDayMetrics`, em [[ZenyHotelManager - Módulo endofday]].
+
+- **Gate do M6:** `docker/gate/m6-roteiro.sh` (16 seções: cenário, arquivo e PDF, pendências, painel, governança, CSV e XLSX, OS com OOO e aprovação, achado e dano, fechamento de D2 com caixa aberto, varredura e revisão do log). `docker/gate/lib-roteiro.sh` é a biblioteca comum aos dois roteiros (m5 e m6) e concentra os controles de segredo e de varredura, para não divergirem. Chamada: `run-gate.sh <workdir> <porta> [projeto] [m5|m6]`. O roteiro roda num banco novo (`down -v` antes e depois). O `docker/gate/README.md` traz o roteiro do M6 e a tabela dos `WARN` esperados.
+- **Lista `WARN_ALLOWED` por roteiro:** o gate exige `ERROR` igual a 0 no log da `api` e reprova quando aparece um `WARN` fora da lista do roteiro. O gate lista os WARN e ERROR distintos do log antes da varredura e conta valores distintos.
+- **WARN esperados (resumo do agente):**
+  - PDFBox, fonte substituta: 39 ocorrências no gate do M6, 13 por `DAY_REPORT` (o fechamento arquiva 3 relatórios; também aparece nos testes de integração).
+  - `EndOfDayMetrics` no boot com banco novo: 1 ocorrência (ver Módulo endofday).
+  - Queda da FNRH no roteiro do M5: esperada pelo cenário de falha do mock; a lista exata está no `docker/gate/README.md` do M5 e não foi relida para esta captura.
+- **`run-gate.sh` recusa com saída 2 quando o `docker` falha** (por exemplo, o `docker ps` de `leftovers`), em vez de seguir até o `down -v`. O download do PDF no roteiro só segue a URL do próprio servidor.
+- Resultado no worktree depois da rodada final: m6 com 313 conferências e 0 falhas, m5 com 304, ambos com 0 `ERROR` e sobras 0/0/0 (contêineres, volumes e redes).
+- Tempo dos gates nesta máquina: de 21 a 31 min ociosa e até 54 min com outra sessão; use `timeout 3600`, o resolvedor ajustado (ver [[ZenyHotelManager - Ambiente, banco, chaves e build]], "DNS do WSL e duração dos gates (M6 E23)") e um Gradle ou `docker build` por vez.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `310a8af`):* `docker/gate/` tem `run-gate.sh`, `gate-env.sh`, `lib-roteiro.sh`, `m5-roteiro.sh`, `m6-roteiro.sh`, `compose.gate.yaml`, `README.md` e o mock da FNRH; o cabeçalho do `run-gate.sh` documenta `docker/gate/run-gate.sh <workdir> <porta> [projeto] [roteiro]`, com `m5` (padrão) ou `m6`, e o `m6-roteiro.sh` declara `WARN_ALLOWED=(` na linha 33. As 16 seções, a tabela do README e a contagem das conferências não foram conferidas. Fato posterior, do M7 (sem integrar nesta rodada): `7db5349` ("Tira o WARN das métricas do fechamento da lista permitida do gate (M7 E13)", 2026-11-21).
+
 ---
 
 ## Proveniência
@@ -150,3 +187,6 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-11-15 — [[2026-11-13 - ZenyHotelManager - atualização roadmap M6 manutenção transversal - 009e3130]] (capture_id: 009e3130-5bd9-4e8b-bd56-81c7fc440b81): remissão ao log das exceções dos jobs (item 5 da captura).
 - 2026-11-15 — [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E16 - f7e211bd]] (capture_id: f7e211bd-3d35-495d-87c3-33a791c87e48): risco da chave de MDC `service`/`process` no log ECS de `prod` e recomendação para o `arquiteto` (item 2 da captura).
 - 2026-11-16 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E18 - a68d398b]] (capture_id: a68d398b-2037-4b20-af27-8039b163ae0e): mensagem do JDBC fora do log dos jobs e pendência dos quatro jobs que ainda logam a mensagem (item 5 da captura), na subseção nova "Mensagem do JDBC fora do log dos jobs", com remissão no marcador "Valores do banco fora do log"; o achado do MDC da E16 não foi duplicado.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento revisão do arquiteto (E04 e E19 a E22) - 86776ea1]] (capture_id: 86776ea1-07fd-4682-b36c-4312bf66cf9d): escopo da E21 (filtro no lugar do `OFF` do ShedLock, quatro jobs sem mensagem, `JOSEException`; item 8 da captura), na subseção nova "Logs restantes e ShedLock na E21"; marca do curador na subseção da execução perdida da E18; nota do curador com a conferência no `6a43f35`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (capture_id: 52521260-781d-465d-9991-c873f2c57f20): caminhos que passaram a logar só classes e os que ainda logam a exceção inteira (item 4 da captura), na subseção nova "Logs sem mensagem do banco na E21 (M6 E21)"; marca do curador na subseção da revisão do `arquiteto`.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 - cd8a9129]] (capture_id: cd8a9129-3735-422c-a1de-d1765e65d474): gate do M6 (`m6-roteiro.sh`, `lib-roteiro.sh`, `run-gate.sh` com o roteiro), `WARN_ALLOWED`, WARN esperados, recusa do `docker` com saída 2, resultado e tempo dos gates (item 3 da captura), na subseção nova "Gate do M6 em `docker/gate/` (M6 E12)"; nota do curador com a conferência por `git` e o commit posterior do M7.

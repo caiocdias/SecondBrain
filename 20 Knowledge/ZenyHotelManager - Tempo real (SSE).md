@@ -45,6 +45,24 @@ Origem: [[2026-11-13 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 - Tópico `end-of-day` (permissão `endofday.runs.read`), do módulo `endofday`: mensagem `endofday.run` a cada transição da execução; detalhe em [[ZenyHotelManager - Módulo endofday]] ("Tempo real").
 
+### Tópico `housekeeping` (M6 E03, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (item 3; resumo do agente a partir do handoff e do plano; D9 do orquestrador, revisável). Plano de distribuição em [[ZenyHotelManager - Módulo housekeeping]] ("Distribuição: AssignmentPlan (M6 E03)").
+
+- Tópico novo `housekeeping`, com a permissão `housekeeping.tasks.read` (inscrição sem ela dá `403 PERMISSION_DENIED`). Mensagem `housekeeping.assignment-plan` com o payload padrão do `shared` (`type`, `id` do plano, `version`). Só a publicação do plano publica; `suggest` e `PATCH` não. O tópico é um bean registrado na `HousekeepingConfiguration` (`HousekeepingRealtime.TOPIC`) e está listado na ARCHITECTURE §10. A E04 reaproveita o tópico para as mensagens das tarefas.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `41d9dcc`):* `housekeeping/HousekeepingRealtime.kt` declara `TOPIC = RealtimeTopic("housekeeping", HousekeepingPermissions.TASKS_READ)` e `ASSIGNMENT_PLAN = "housekeeping.assignment-plan"`; `HousekeepingConfiguration.kt` registra o bean `housekeepingRealtimeTopic()`; a ARCHITECTURE §10 tem o item "O tópico `housekeeping` (M6 E03, D9-E03) exige `housekeeping.tasks.read`".
+
+### Mensagem `housekeeping.task` (M6 E04, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (item 4; resumo do agente (escriba) do handoff e do plano da E04). Complementa a subseção "Tópico `housekeeping` (M6 E03)", acima.
+
+- Tópico `housekeeping` (D9 da E03, reaproveitado): cada transição de tarefa publica a mensagem `housekeeping.task` com `id` e `version`, sem dado de hóspede. Registrada na ARCHITECTURE §10 (commit `9bc67fa`).
+- A Camareira não recebe o tópico (o assinante precisa de `housekeeping.tasks.read`, que ela não tem, D2). Testes: `HousekeepingTaskRealtimeTest` (suas janelas de tempo são as primeiras suspeitas em caso de intermitência) e `HousekeepingAttendantReadTest`.
+- Nota ao `arquiteto`: a publicação do plano não publica `housekeeping.task` por tarefa.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura):* `9bc67fa` é "Registra na ARCHITECTURE §10 a mensagem housekeeping.task da E04" (2026-11-19 04:26). O texto da §10 não foi lido.
+
 ---
 
 ## Proveniência
@@ -52,3 +70,5 @@ Origem: [[2026-11-13 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-10-22 — [[2026-10-22 - ZenyHotelManager - Tempo real (SSE) - 52209457]] (capture_id: 52209457-a598-432e-a841-ad4b3ccc8217): texto literal do `CLAUDE.md` do repositório ZenyHotelManager (linhas 130–137, commit `a6c0f03`), integrado sem alteração; o tipo Knowledge em `20 Knowledge/` foi escolhido pelo usuário no processamento.
 - 2026-11-15 — [[2026-11-11 - ZenyHotelManager - atualização m5-recepcao-fnrh E10 - 4dd12e66]] (capture_id: 4dd12e66-191b-406d-a974-4ae7dca3e15f): segundo SSE, o do agente de impressão, e seus testes, em "Atualizações por capturas" (item 3 da captura).
 - 2026-11-15 — [[2026-11-13 - ZenyHotelManager - atualização m6-operacao-fechamento E10 - 1e4f709b]] (capture_id: 1e4f709b-7bbd-4c39-9725-1926aef1ca98): tópico `end-of-day` (item 5 da captura).
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (capture_id: 493d72a8-ca6c-4287-87d7-34dd52154c9f): tópico `housekeeping` e mensagem `housekeeping.assignment-plan` (item 3 da captura); nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (capture_id: 44c67e4e-867b-4045-bb52-bb01b5332fff): mensagem `housekeeping.task` em cada transição de tarefa, Camareira fora do tópico e nota ao `arquiteto` (item 4 da captura), na subseção nova "Mensagem `housekeeping.task` (M6 E04)"; nota do curador com a conferência por `git`.

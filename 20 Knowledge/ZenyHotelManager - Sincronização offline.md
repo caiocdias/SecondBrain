@@ -34,6 +34,77 @@ Texto literal do `CLAUDE.md` do repositório, linhas 138–153, no commit `a6c0f
 
 ---
 
+## Atualizações por capturas
+
+Texto das capturas de atualização publicadas pelo orquestrador dos lotes no repositório, integrado sem resumo nem reescrita. Vale sobre o texto literal acima quando trata do mesmo assunto. As notas do curador estão marcadas como tal.
+
+### Envelope do comando fora da faixa (M6 E20, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E20 - 27e226dd]] (item 2; resumo do agente (escriba) do handoff da E20). Complementa "Relógio" e "Upload", acima. A entrada estrita está em [[ZenyHotelManager - Convenções de API]] ("Entrada estrita e `required` (M6 E20)").
+
+- O envelope do comando (`deviceClock` e `occurredAt`, marcados `@UnboundedInstant`) mantém o formato ISO estrito mas fica **fora da faixa** `StorableRange` do mapeador, para a checagem de plausibilidade os recusar **por comando** com `REJECTED DEVICE_TIME_INVALID`, como a §9 documenta, e não com `400` no lote (decisão (f)).
+- Um instante além de `Instant.MAX` (erro de formato) segue `400 VALIDATION_FAILED` no lote, como na E18.
+- O payload do comando com data ou instante fora da faixa (e os demais formatos estritos da E20) vira `REJECTED COMMAND_PAYLOAD_INVALID`, registrado e não descartado (RN-22). Teste: `OfflineSyncTest`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `shared/UnboundedInstant.kt` existe e é usado por `StrictDateTimeJson.kt` e `shared/web/SyncController.kt`. O comportamento não foi reproduzido.
+
+### Padrão offline do `housekeeping` (D7) e decimais (M6 E19, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E19 - a4e860e6]] (item 2; resumo do agente (escriba) do handoff e do plano da E19). Padrão que a E05, a E06 e a E08 repetem (o texto literal acima descreve o protocolo; isto é o primeiro uso dele de ponta a ponta num módulo de negócio). Os comandos e o feed da tarefa estão em [[ZenyHotelManager - Módulo housekeeping]] ("Execução offline e conflito RN-22 (M6 E19)").
+
+- **Nomes:** comandos `housekeeping.<verbo>-<objeto>` (kebab-case, publicados e imutáveis); fonte no plural (`housekeeping-tasks`).
+- **Payloads próprios** do módulo (o `OfflineAnswerPayload` do `checklists` é interno a ele), com todos os campos validados pela entrada estrita da E20.
+- **Recusa e alerta:** recusa é `DomainException` (vira `REJECTED` com o código, gravado); alerta é `OfflineCommandOutcome.warnings`; foto `TOLERATE` com alertas; versão do aparelho divergente aplica com alerta (`CHECKLIST_VERSION_OUTDATED`, `..._TEMPLATE_MISMATCH`) em vez de rejeitar, e só inexistente ou de outro contexto é recusada.
+- **Instantes:** `occurredAt` corrigido e `max(instante, última transição)`.
+- **ALL x OWN:** com `ALL` aplica direto; com `OWN` a posse é decidida com o registro travado: ex-dona vira conflito (aplicado com alerta, registrado sem texto livre e sem vincular fotos, marcado, avisado), quem nunca foi dona recebe `REJECTED RESOURCE_OUT_OF_SCOPE`. Transição inválida da própria dona não é conflito.
+- **Fonte:** em `infrastructure`, com a permissão de execução, sem texto livre (RN-13), com `version` no item e *tombstones* de escopo pelo `OfflineTombstones`. A troca do vínculo usuário ↔ colaborador no `staff` **não** reenvia o feed (decisão (e), registrada).
+- **Handler:** `@Audited` e `@Transactional` (regra `offlineCommandHandlersAreAudited`); uma entrada de trilha por comando.
+- **Decimais (acréscimo à nota, achado do handoff):** os decimais dos payloads offline passam por `double` no protocolo do `shared`: acima de uns 15 algarismos perdem precisão, e o expoente fica limitado a uns 1e308 (o que afasta o DoS suspeito em `ChecklistAnswers`).
+- ARCHITECTURE §6.2 (comando vigente `housekeeping.complete-task`, com a conclusão do checklist por dentro dele, no lugar de `CompleteHousekeepingTask`), §9 (fonte `housekeeping-tasks`) e §10 (mensagens) já registram os nomes na branch.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura):* `13c4250` é "Atualiza a ARCHITECTURE §6.2 e §9 com os nomes offline do housekeeping" (2026-11-19 06:08). O texto das seções não foi lido.
+
+### Inspeção offline (M6 E05, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E05 - 43fe5d8e]] (item 4; resumo do agente (escriba) do handoff e do plano da E05). Segue o padrão "housekeeping (D7)" da E19, acima. A inspeção está em [[ZenyHotelManager - Módulo housekeeping]] ("Inspeção e liberação da UH (M6 E05)").
+
+- Comandos novos: `housekeeping.start-inspection` (o `commandId` vira o id da inspeção; leva `checklistVersionId` do aparelho com os alertas da E19), `housekeeping.complete-inspection` e `housekeeping.inspect-room` (voluntária). Só `ALL`, sem caminho de conflito de posse. Inspeção offline de tarefa já inspecionada online: `REJECTED` com o código de transição, sem segunda inspeção. `CLOCK_SKEW_EXCEEDED` e `max(instante, última transição)` como na E19.
+- Fonte nova `housekeeping-inspections`: permissão `housekeeping.inspections.perform`, `ALL`, com as tarefas `AWAITING_INSPECTION` (id, `version`, UH, área, tipo, data, `checklistExecutionId` da limpeza); deixou de aguardar, *tombstone* derivado. Sem `notes` nem dado de hóspede.
+- O item da fonte `housekeeping-tasks` passa a levar `rejectedItems` e `inspectionChecklistVersionId`.
+- ARCHITECTURE §6.2, §9 e §10 registram os comandos, a fonte e as transições na branch.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* os nomes `housekeeping.start-inspection`, `complete-inspection` e `inspect-room` e a fonte `"housekeeping-inspections"` estão em `src/main`. O texto da ARCHITECTURE não foi lido.
+
+### Registro offline de achados e danos (M6 E06, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (item 7; resumo do agente (escriba) do handoff e do plano da E06; decisão (f) do orquestrador, revisável). Segue o padrão "housekeeping (D7)" da E19, acima. Os registros estão em [[ZenyHotelManager - Módulo housekeeping]] ("Achados e perdidos e danos (M6 E06)").
+
+- Comandos novos: `housekeeping.report-lost-found` e `housekeeping.report-damage`, pela camareira (permissão `housekeeping.occurrences.report`), `commandId` vira o id do registro, `occurredAt` corrigido, `CLOCK_SKEW_EXCEEDED` como na E19, resultado sem dado de hóspede nem reserva. Sem permissão: `REJECTED`.
+- **Custo estimado como texto decimal** (`"45.50"`), validado pela entrada estrita: 2 casas, >= 0, até 99 999,99; número JSON ou 3 casas dão `COMMAND_PAYLOAD_INVALID`.
+- Revisão, cobrança e destino do achado são só online; não há fonte offline nova.
+- ARCHITECTURE §6.2, §9 e §13 registram os nomes. Teste: `HousekeepingOccurrenceOfflineTest`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* os nomes `housekeeping.report-lost-found` e `housekeeping.report-damage` estão em `src/main`. O texto da ARCHITECTURE não foi lido.
+
+### Fonte e comandos da manutenção (M6 E08, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E08 - 5197dad3]] (item 4; resumo do agente a partir do handoff da E08 e da ARCHITECTURE §6.2 e §9). **Complementa** a nota. Detalhe da fonte e dos comandos em [[ZenyHotelManager - Módulo maintenance]] ("OS por checklist, offline e observações (M6 E08)").
+
+- Nova fonte `maintenance-work-orders` e os comandos `maintenance.*` (`maintenance.open-work-order`, `start-work-order`, `hold-work-order`, `resume-work-order`, `complete-work-order` e `add-work-order-note`; texto também na ARCHITECTURE §9).
+- Exceção registrada à regra "nada de texto livre no feed": a descrição da OS vai ao técnico (D4). Na OS por checklist ela inclui a observação digitada pela camareira; o campo `note` avisa para não escrever dado de hóspede.
+- Comando offline recusado (OS final, fora do escopo) vira `REJECTED` com o código do online, **sem registro de conflito** (D5): as notas e os custos digitados offline se perdem nesse caso.
+- Registros criados offline (OS, observação) usam o `commandId` como id; reenvio com o mesmo `commandId` não cria outro.
+- ARCHITECTURE §6.2 (parágrafo da manutenção, local da execução e ouvinte) e §9 (item da fonte `maintenance-work-orders`) já foram atualizadas no fechamento da etapa.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `75bb5d8`):* os nomes da fonte e dos seis comandos constam de `maintenance/MaintenanceOffline.kt`. O texto da ARCHITECTURE §6.2 e §9 não foi lido.
+
+---
+
 ## Proveniência
 
 - 2026-10-22 — [[2026-10-22 - ZenyHotelManager - Sincronização offline - 53f0cae5]] (capture_id: 53f0cae5-d102-4b44-9999-fba3bedaf95b): texto literal do `CLAUDE.md` do repositório ZenyHotelManager (linhas 138–153, commit `a6c0f03`), integrado sem alteração; o tipo Knowledge em `20 Knowledge/` foi escolhido pelo usuário no processamento.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E20 - 27e226dd]] (capture_id: 27e226dd-e4c5-4d42-9a04-dae7a516e8ad): envelope do comando fora da faixa e payload fora do formato (item 2 da captura), na seção nova "Atualizações por capturas"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E19 - a4e860e6]] (capture_id: a4e860e6-db23-408b-93cf-971ec88d0151): padrão offline do `housekeeping` (D7: nomes, payloads, recusa e alerta, instantes, `ALL` x `OWN`, fonte, handler) e decimais por `double` (item 2 da captura), na subseção nova "Padrão offline do `housekeeping` (D7) e decimais (M6 E19)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E05 - 43fe5d8e]] (capture_id: 43fe5d8e-211c-42fa-86ba-ac59160bb200): comandos offline da inspeção, fonte `housekeeping-inspections` e campos novos no feed `housekeeping-tasks` (item 4 da captura), na subseção nova "Inspeção offline (M6 E05)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (capture_id: 877344cc-c11a-4746-bb4e-acf32fcf7e8c): comandos `housekeeping.report-lost-found` e `housekeeping.report-damage` e custo estimado como texto decimal (item 7 da captura), na subseção nova "Registro offline de achados e danos (M6 E06)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E08 - 5197dad3]] (capture_id: 5197dad3-f433-46cd-b53c-9d4ad5c52ed1): fonte `maintenance-work-orders`, comandos `maintenance.*`, exceção D4 ao texto livre no feed, recusa sem conflito (D5) e ids pelo `commandId` (item 4 da captura), na subseção nova "Fonte e comandos da manutenção (M6 E08)"; nota do curador com a conferência por `git`.

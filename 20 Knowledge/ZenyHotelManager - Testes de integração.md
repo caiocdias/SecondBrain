@@ -160,6 +160,8 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 ### M6 E18 — sondas do kernel, helpers de rollback e memória do gate (2026-11-15)
 
+*Nota do curador (2026-11-27):* **execução perdida** (H15, [[ZenyHotelManager - Estado por marco]]): `KernelProbes.kt`, `KernelProbesConfiguration`, os helpers e os testes de ataque citados aqui não existem na E18 refeita. Vale a subseção "M6 E18 (refação)", abaixo, que substitui esta. Ficam como histórico a regra de memória do gate (da máquina de 14 GB; o WSL foi recriado em 2026-11-17, ver [[ZenyHotelManager - Ambiente, banco, chaves e build]]), o trailer `Soul:` e a nota sobre o logback.
+
 Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E18 - a68d398b]] (item 7; a `KernelProbesConfiguration` e os helpers foram lidos pelo agente em `KernelProbes.kt` do worktree; o resto vem do handoff da E18). Complementa, sem substituir nada, o texto literal sobre `@IntegrationTest` e contexto em cache. O comportamento testado está em [[ZenyHotelManager - Auditoria]] ("Rollback em toda exceção: comportamento atual"), [[ZenyHotelManager - Eventos e jobs]] ("Log das exceções dos jobs: `JobErrorLoggingTaskScheduler`") e [[ZenyHotelManager - Convenções de API]] ("Cursor e datas estritos: comportamento atual").
 
 - **`KernelProbesConfiguration`** (`src/test/kotlin/com/zeny/hotel/testsupport/KernelProbes.kt`, `@TestConfiguration`): a **combinação de contexto** para testes do kernel que precisam de sondas (`@IntegrationTest` + esta configuração), para reaproveitar o mesmo contexto em cache. Traz:
@@ -173,6 +175,88 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - **Menores da revisão final da E18 sobre testes, sem correção** (item 8 da captura): `StrictDateTimeJsonAttackTest.read` não distingue recusa de `null` (o `""` num `Instant` não está provado; a forma `"2026-1-3"` não está no teste); o teste "the async executor is not the job scheduler" afirma a ausência antes do log poder sair; o teste offline do array confere só o `code`; `expectDateMismatch()` do `EndOfDayStorableRangeAttackTest` não confere a data corrente; helpers no meio do `PaginationTest`, `roomAndReservation()` sobrando na 3a, `assertInvalidCursorOn` não tipado, lista repetida na escala e o *wrapper* `rowsWith` de uma linha. Os menores de `src/main` (comentário do `application.yaml` e KDoc de `ScheduledJobErrors.kt`) estão em [[ZenyHotelManager - Estado por marco]] ("M6 E18").
 
 *Nota do curador (conferência por `git` em 2026-11-16, só leitura, no `ed0f5ab`):* existe `src/test/kotlin/com/zeny/hotel/testsupport/KernelProbes.kt`; o corpo não foi lido.
+
+### M6 E18 (refação) — sondas de transação e trava e testes novos (2026-11-17)
+
+Origem: [[2026-11-17 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (refação) - 6f1c16c9]] (item 5; resumo do agente a partir do handoff e do plano). Substitui a subseção "M6 E18", acima. O comportamento testado está nas subseções "refação" de [[ZenyHotelManager - Auditoria]], [[ZenyHotelManager - Eventos e jobs]] e [[ZenyHotelManager - Convenções de API]].
+
+- As sondas ficam em `src/test/kotlin/com/zeny/hotel/testsupport/TransactionAndLockProbes.kt`: `TransactionAndLockProbesConfiguration`, `TransactionProbe` com `writeAudited`, `FailingLockProvider` (`ExtensibleLockProvider` que delega ao de produção e falha só para o nome armado, com `AtomicInteger`; cada teste desarma num `finally`). Não ficam em `KernelProbes.kt`.
+- Testes novos: `CursorKeyRangeApiTest` (15 consultas; vermelho antes da correção nas 15: `200` com página vazia abaixo do piso e `500` acima do teto), `StrictDateTimeJsonApiTest`, `StrictDateTimeJsonMapperTest` (sobre o `JsonMapper` do contexto), `RollbackOnAllExceptionsTest` e `ScheduledJobErrorLogTest` (job real `IdempotencyKeyPurgeJob.purgeExpiredKeys`, falha no corpo, `Error`, `toString()` que lança, agendador único, prefixo `scheduling-` e ouvinte no `applicationTaskExecutor`). Também `PaginationTest` e `OfflineSyncTest` ampliados.
+- Menores restantes da revisão final: cadeia de causas sem teto (`ScheduledJobErrors.kt:92-98`); comentários em `CursorKeyRangeApiTest.kt:78` (400 antes de 404) e `:112` ("o banco arredonda" não demonstrado); KDoc do `StrictDateTimeJson` sem o limite da chave de mapa; `?` em `problem["code"]` no `StrictDateTimeJsonApiTest`; fim de linha na afirmação da trava em `ScheduledJobErrorLogTest.kt:73-75`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `626de72`):* existem `testsupport/TransactionAndLockProbes.kt` (importado por `RollbackOnAllExceptionsTest` e `ScheduledJobErrorLogTest` com `@Import(TransactionAndLockProbesConfiguration::class)`), `shared/RollbackOnAllExceptionsTest.kt`, `shared/ScheduledJobErrorLogTest.kt`, `shared/web/CursorKeyRangeApiTest.kt`, `shared/web/StrictDateTimeJsonApiTest.kt`, `shared/web/StrictDateTimeJsonMapperTest.kt`, `shared/PaginationTest.kt` e `sync/OfflineSyncTest.kt`; não há `KernelProbes.kt`. O corpo dos testes não foi lido.
+
+### M6 E02 — governança no banco compartilhado e ordem dos eventos (2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E02 - f7e6203c]] (item 4; resumo do agente a partir do handoff e do plano). Complementa as regras do `@IntegrationTest` e do `@EndOfDayIntegrationTest` (subseções "M6 E10" e "M6 E11"). Testes do módulo em [[ZenyHotelManager - Módulo housekeeping]] ("Tarefas de governança (M6 E02)").
+
+- O banco compartilhado do `@IntegrationTest` recebe avanços de data de outros testes (`BusinessDateTest`, `ChecklistRoutinesTest`, `StayTransitionsApiTest`), e a geração roda para o hotel inteiro. Os testes do `housekeeping` afirmam só existência e conteúdo das tarefas nas UHs e áreas que o próprio teste criou, nunca totais por data nem contagens do resultado da geração, e não publicam `BusinessDateAdvanced` nem avançam a data no banco compartilhado.
+- Nunca contar `audit.audit_entry` de forma global: três testes foram estreitados na E02 (`BusinessDateTest`, `ReservationFolioOwnerDescriberAttackTest`, `FilesApiReadContentAttackTest`).
+- A ordem B (check-out confirmado, listener ainda não rodou) é testada por chamadas diretas: UH deixada Suja por `RoomsApi.markVacant(id, CHECK_OUT)`, `generateForDate(data)` sem gerar `PRE_ARRIVAL` nem `STAYOVER`, depois `generateCheckout(id, data - 1, CHECKOUT)`.
+- O avanço real de data usa `@EndOfDayIntegrationTest` (banco isolado), com `EndOfDayTestRuns.settle(context)`.
+- Convenções: os testes nunca alteram os seis tipos da carga (comportamento com tipo inativo ou prioridade editada vai em teste de unidade com portas falsas); deixam inativas as faxinas programadas que criam; a espera do outbox filtra o próprio listener.
+- Pendência registrada: um teste da lista grava uma linha `-infinity` permanente numa UH aleatória, porque o trigger impede a limpeza.
+
+### M6 E03 — planos que toleram dados alheios e criação no banco isolado (2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (item 7; resumo do agente a partir do handoff e do plano). Complementa a subseção "M6 E02", acima. Testes do plano em [[ZenyHotelManager - Módulo housekeeping]] ("Distribuição: AssignmentPlan (M6 E03)").
+
+- **Planos que toleram dados alheios:** o banco compartilhado recebe avanços de data e gera tarefas para o hotel inteiro, e os planos nunca são apagados (a janela só tem 8 datas). Os testes de plano afirmam só sobre as próprias UHs, colaboradores e tarefas; quando o plano da data já existe, fazem `GET` e mandam `If-Match`; restringem as camareiras com `employeeIds` às do próprio teste; o plano da data operacional só é usado sem publicar; nunca contam `audit.audit_entry`, tarefas ou notificações de forma global.
+- **Criação de plano no banco isolado:** os casos que exigem data sem plano (o primeiro `suggest`, que cria o plano, e a corrida de criação) rodam no banco isolado do fechamento (`@EndOfDayIntegrationTest`, com `EndOfDayTestRuns.settle(context)`), escolhem a primeira data da janela sem plano e falham com mensagem clara se não houver nenhuma.
+- **`@Timeout(SEPARATE_THREAD)`** nos testes do algoritmo, para laço potencialmente infinito (com a thread normal, o timeout não interrompe um laço que não responde); a rodada 1 da Task 1 acrescentou isso e os casos de fronteira.
+- **Queda de energia no meio da Task 2:** derrubou a máquina; a Task 2 foi refeita do zero, sem perda (nada commitado se perdeu).
+- Determinismo das corridas: latch ou `pg_blocking_pids`, sem `sleep` cego. O teste de tempo real (`AssignmentPlanRealtimeTest`) usa contexto `RANDOM_PORT` próprio, como o `RealtimeStreamTest`. O setor de governança ausente só tem teste de unidade, com `StaffApi` falsa.
+
+### M6 E20 — recados órfãos e testes da entrada estrita (2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E20 - 27e226dd]] (item 3; resumo do agente (escriba) do handoff da E20). A entrada estrita está em [[ZenyHotelManager - Convenções de API]] ("Entrada estrita e `required` (M6 E20)").
+
+- O `TraceStoreTest` grava recados com setor inexistente no banco compartilhado e **não os apaga**. Listas de recados sem filtro quebram: o gate em `6b21dec` falhou por um teste que listava recados de outros testes. O `IllegalStateException` de `TraceReferences.views` só é alcançável por SQL ou store direto.
+- Padrão reforçado: afirmar só sobre os próprios dados (filtrar por id ou setor criado no teste), nunca sobre o total de uma lista no banco compartilhado.
+- Testes novos: `StrictDateTimeJsonApiTest` (`dueOn` do recado, `expiresAt` da pré-autorização, `checkInTime`), `StrictDateTimeJsonMapperTest` (sobre o `JsonMapper` do contexto, aninhado e em lista), `StrictParametersApiTest` (`traces`, `audit-entries`, `card-pre-authorizations/expiring`, `checklist-reports`, `/assignment-plans/{date}`, com `%2B` codificado), `RequiredRequestPropertiesContractTest`, `RequiredRequestPropertiesApiTest`. Testes que enviavam fracionário, `""` ou formato curto para entrada legítima mudaram junto, e dois do `endofday` ganharam a expectativa nova.
+- O gate agora grava o SHA no arquivo (corrigido a partir desta etapa).
+
+### M6 E04 — modelos gerais não duráveis, tarefas na data corrente e trava com espera exata (2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (item 6; resumo do agente (escriba) do handoff e do plano da E04). A execução está em [[ZenyHotelManager - Módulo housekeeping]] ("Execução da tarefa (M6 E04)").
+
+- Os modelos gerais HOUSEKEEPING **não são duráveis** no banco compartilhado: o `start` pega qualquer modelo geral HOUSEKEEPING ativo do banco. Todo teste que inicia ou conclui tarefa usa `HousekeepingExecutionTestSupport.neutralizeGeneralHousekeepingTemplates()` (I4 da Task 2: a neutralização estava presa a um teste).
+- Tarefas de teste nascem na **data operacional corrente** (a avulsa só nasce nela ou depois, e o `start` só vai até ela), isoladas por UHs, áreas, tipos e camareiras próprios, e atribuídas pelo próprio teste; para datas anteriores, escrita direta explicada no teste. Os testes afirmam só sobre os próprios dados e nunca contam nada de forma global.
+- Trava determinística por `pg_blocking_pids` com **espera exata** (o critério de espera do `HousekeepingTaskLockTest` foi endurecido em `694d74b`: exige a espera de fato numa trava não concedida). `HousekeepingTaskLockTest` cobre 6 corridas e `HousekeepingTaskLockAttackTest`. Limite conhecido: o teste serializa as operações e não prova a ausência de ciclo com duas operações em andamento.
+
+### M6 E06 — adiamento de job em todos os contextos e listas exatas (2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (item 5; resumo do agente (escriba) do handoff e do plano da E06). O job está em [[ZenyHotelManager - Eventos e jobs]] ("Job do prazo de guarda e ouvinte de ocorrências do `housekeeping` (M6 E06)").
+
+- Constante `LOST_FOUND_EXPIRY_DEFERRED` em **todos** os contextos de teste com banco compartilhado (são 12; `grep` de `LOST_FOUND_EXPIRY_DEFERRED` em `src/test` lista todos). Regra geral: todo job novo agendado precisa de constante de adiamento em todos eles, e o job é chamado direto nos testes. A falta disso foi o Importante da revisão final (o job corria no meio da suíte), corrigido em `9d728b8` e `604579a`.
+- Listas exatas de tipos de aviso: o `NotificationsApiTest` e o `HousekeepingTaskConflictTest` fixam a lista exata; cada tipo novo do `housekeeping` entra nos dois (`housekeeping.lost-found-expired` entrou). Um teste da E19 com lista exata deixou o gate do fim da construção vermelho e foi ajustado em `b5685e4`.
+- Também as listas exatas de permissões em `HousekeepingPermissionsTest` e `AuthorizationTest` (`57927ac`).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `git grep -l LOST_FOUND_EXPIRY_DEFERRED` em `src/test` lista 12 arquivos.
+
+### M6 E13 — sonda do render, pendências alheias nos fechamentos e relógio do keep-alive (2026-11-20)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E13 - a78fbc91]] (item 3; resumo do agente extraído do handoff da E13; nomes de teste e de classe são os do handoff). **Complementa** a nota. As etapas estão em [[ZenyHotelManager - Módulo endofday]] ("Snapshot, arquivo e pendências do fechamento (M6 E13)"); a correção do DNS, em [[ZenyHotelManager - Ambiente, banco, chaves e build]].
+
+- **Sonda `PrintingRenderProbe`:** usada por `EndOfDayReportsFailureTest` para forçar a falha do render do PDF (data parada, execução retomável por HTTP com aprovação).
+- **Efeito sobre os testes do fechamento:** todo fechamento real nos testes passa a renderizar o PDF e a levantar as pendências que outros testes deixaram no banco isolado (contas com saldo, turnos de caixa abertos, submissões FNRH `PENDING`). Os testes devem filtrar por `step_name` ou pelas próprias referências; 15 testes existentes que afirmavam a lista exata de pendências passaram a excluir a etapa 950 ou a olhar só a etapa que testam (`EndOfDayAdvanceStepTest` olha só as pendências da etapa de avanço). Filtros `step_name <> ...` descartam nulos (há guarda).
+- **Relógio:** o teste de keep-alive deve partir de `ClockProvider.now()`, nunca de hora fixa.
+- **Fragilidade:** `SerproFnrhGatewayAttackTest`, com `readTimeout` de 100 ms ao WireMock local, é frágil sob carga (falhou uma vez no gate de `591a4bf` e passou na repetição).
+- Outros Menores: `EndOfDayReportingIdentityTest` não afirma a falha antes do `settle`; `EndOfDayPreE13VariantsTest` não afirma `attempts = 1` das etapas 100 a 300; WARN de fonte do PDFBox nos testes.
+- Gates desta máquina: 21 a 30 min ociosa e até 54 min com outra sessão; usar `timeout 3600` e o resolvedor DNS ajustado (`LOCALDOMAIN=" " RES_OPTIONS="timeout:1 attempts:1"`, só no processo do Gradle), conforme a E23.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `42f4392`):* `src/test/kotlin/com/zeny/hotel/endofday/PrintingRenderProbe.kt`, `EndOfDayReportsFailureTest.kt`, `EndOfDayReportingIdentityTest.kt`, `EndOfDayPreE13VariantsTest.kt` e `EndOfDayKeepAliveTest.kt` existem. A contagem dos 15 testes ajustados não foi conferida.
+
+### M6 E12 — teste do marco `MilestoneM6EndToEndTest` (2026-11-20)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 - cd8a9129]] (item 4; resumo do agente a partir do handoff da E12; o detalhe da limpeza "cada passo protegido" vem do handoff ("limpeza protegida") e não foi relido no código). **Complementa** a nota. Cenário e evidência em [[ZenyHotelManager - Estado por marco]] ("M6 E12").
+
+- **`MilestoneM6EndToEndTest`** fica na raiz do pacote de testes, como os dos marcos anteriores, e é o teste de gate do M6. Roda com `@EndOfDayIntegrationTest` (banco próprio `zeny_endofday`, o caminho próprio da H10) e com as **etapas reais** do fechamento, em dois fechamentos manuais; operadores pelos modelos de role; só as submissões FNRH da própria reserva, em WireMock; relógio (`MutableClock`) devolvido no `finally`.
+- **Padrão de limpeza com cada passo protegido:** o teste termina com a limpeza em passos independentes, cada um dentro do seu próprio `runCatching`/guarda, para a falha de um não impedir os seguintes (relógio devolvido, turno de caixa fechado, `EndOfDayTestRuns.settle()`), e as pendências do teste são conferidas também pela UH, não só pela data.
+- **Inspeção voluntária na permanência:** como o tipo `STAYOVER` não exige inspeção, o cenário leva a UH a Inspecionada pela inspeção voluntária (E05); a inspeção pela tarefa só aparece na saída. Afirmar a UH Suja depois do fechamento da data D1.
+- Os testes do testador da etapa cobrem o check-out antes do pagamento recusado sem gravar nada, a diária contra o preço literal (e não contra a mesma função de produção) e a lista inteira das chamadas à FNRH.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `310a8af`):* `src/test/kotlin/com/zeny/hotel/MilestoneM6EndToEndTest.kt` existe; os commits `4335e3f` (teste ponta a ponta), `4e0c4e4` (UH Suja no fechamento de D1) e `3f5c1f2` (ataques do testador) têm os assuntos correspondentes. O corpo do teste não foi lido.
 
 ---
 
@@ -192,3 +276,11 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-11-15 — [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E16 - f7e211bd]] (capture_id: f7e211bd-3d35-495d-87c3-33a791c87e48): M6 E16 (item 1 da captura): critério de condição útil do teste de índices, que substitui a intermitência do `ReservationSearchApiTest` na subseção "M5 E05"; subseção nova "M6 E16" (apoio de `EXPLAIN`, guarda dos parciais, `messagesOf` com ECS, logback reinicializado, dívidas menores, `FnrhSubmissionDismissCompat` removido, textos da E15); marcas de substituição nas subseções "M6 E14" e "M6 E15"; nota do curador com a conferência por `git`.
 - 2026-11-15 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E17 - cb3979d0]] (capture_id: cb3979d0-82db-4bb4-bf98-0a7b8630e398): `yamlScalarText`, armadilha do `while pgrep -f`, memória de builds simultâneos e testes da E17 (item 3 da captura), na subseção "M6 E17"; nota do curador com a conferência por `git`.
 - 2026-11-16 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E18 - a68d398b]] (capture_id: a68d398b-2037-4b20-af27-8039b163ae0e): `KernelProbesConfiguration`, helpers de rollback, log dos testes, regra de memória do gate, trailer `Soul:` (item 7 da captura) e menores de teste da revisão final (item 8), na subseção nova "M6 E18"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-17 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (refação) - 6f1c16c9]] (capture_id: 6f1c16c9-e829-439f-8fdd-15aec4417f56): E18 refeita: `TransactionAndLockProbes.kt`, testes novos e menores restantes (item 5 da captura), na subseção nova "M6 E18 (refação)", que substitui a "M6 E18" (mantida como histórico, com marca); nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E02 - f7e6203c]] (capture_id: f7e6203c-7ba7-4e92-be3d-8a8344202972): testes da governança no banco compartilhado, trilha nunca contada globalmente, ordem B por chamadas diretas, avanço real no banco isolado, convenções e linha `-infinity` pendente (item 4 da captura), na subseção nova "M6 E02".
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (capture_id: 493d72a8-ca6c-4287-87d7-34dd52154c9f): planos que toleram dados alheios, criação no banco isolado, `@Timeout(SEPARATE_THREAD)`, queda de energia e determinismo das corridas (item 7 da captura), na subseção nova "M6 E03".
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E20 - 27e226dd]] (capture_id: 27e226dd-e4c5-4d42-9a04-dae7a516e8ad): recados órfãos do `TraceStoreTest`, padrão de afirmar só sobre os próprios dados, testes novos da entrada estrita e SHA no arquivo do gate (item 3 da captura), na subseção nova "M6 E20".
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (capture_id: 44c67e4e-867b-4045-bb52-bb01b5332fff): neutralização dos modelos gerais HOUSEKEEPING, tarefas de teste na data operacional corrente e trava com espera exata por `pg_blocking_pids` (item 6 da captura), na subseção nova "M6 E04".
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (capture_id: 877344cc-c11a-4746-bb4e-acf32fcf7e8c): `LOST_FOUND_EXPIRY_DEFERRED` nos 12 contextos e regra do adiamento de todo job novo, listas exatas de tipos de aviso e de permissões (item 5 da captura), na subseção nova "M6 E06"; nota do curador com a contagem conferida por `git`.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E13 - a78fbc91]] (capture_id: a78fbc91-6fbf-434d-bf66-d5733e25d205): `PrintingRenderProbe`, pendências alheias nos fechamentos reais e filtros por `step_name`, relógio do keep-alive, fragilidade do `SerproFnrhGatewayAttackTest`, Menores e duração dos gates (item 3 da captura), na subseção nova "M6 E13"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 - cd8a9129]] (capture_id: cd8a9129-3735-422c-a1de-d1765e65d474): `MilestoneM6EndToEndTest` (banco `zeny_endofday`, etapas reais, dois fechamentos), limpeza com cada passo protegido, inspeção voluntária na permanência e testes do testador (item 4 da captura), na subseção nova "M6 E12"; nota do curador com a conferência por `git`.

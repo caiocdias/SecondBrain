@@ -141,6 +141,60 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 *Nota do curador (conferência por `git` em 2026-11-16, só leitura, no `ed0f5ab`):* existe `shared/infrastructure/scheduling/ScheduledJobErrors.kt`; o `application.yaml` tem `spring.task.execution.mode: force` e o logger `net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateStorageAccessor: OFF`, com comentário que cita a perda do "Unlock failed after 10 attempts". O corpo do agendador, o número de `@Scheduled` e os testes não foram conferidos.
 
+*Nota do curador (2026-11-27):* esta subseção descreve a **execução perdida** da E18 (o `ed0f5ab` não existe mais; H15 em [[ZenyHotelManager - Estado por marco]]). A refação mantém o agendador, o formato do log e o `OFF` do ShedLock, mas **troca a decisão (f)**: não há mais `spring.task.execution.mode: force` nem dois `Executor` padrão, e são 14 `@Scheduled`, e não 15. Vale a subseção "Log das exceções dos jobs: refação (M6 E18, 2026-11-17)", abaixo, onde divergirem.
+
+### Log das exceções dos jobs: refação (M6 E18, 2026-11-17)
+
+Origem: [[2026-11-17 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (refação) - 6f1c16c9]] (item 2; resumo do agente a partir do handoff e do plano). Substitui, na subseção anterior, a parte da decisão (f) e a contagem de `@Scheduled`; o restante dela segue valendo. A etapa está na branch `roadmap/m6-operacao-fechamento` (ver [[ZenyHotelManager - Estado por marco]], "M6 E18 (refação)").
+
+- O bean `taskScheduler` (`shared/infrastructure/scheduling/ScheduledJobErrors.kt`, montado pelo `ThreadPoolTaskSchedulerBuilder`) tem `defaultCandidate = false`, a convenção do `endofday/infrastructure/EndOfDayExecutionConfiguration`. **Não há** `spring.task.execution.mode: force` (a execução perdida o usava).
+- No Boot 4.1.2 o `applicationTaskExecutor` continua sendo criado e o Boot não monta um segundo agendador; não há dois `Executor` padrão. A ARCHITECTURE §13 registra (d) e (f) com a alternativa descartada.
+- Formato do log: `Job Classe.método falhou: Classe[ <- Causa...]`, sem mensagem, sem stack e sem suprimidas, com proteção contra ciclo de causas. O logger `net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateStorageAccessor` fica em `OFF`. *(Substituído pela M6 E21: `ShedLockLogFilter`, subseção "Cadeia de classes nos logs de falha e filtro do ShedLock", abaixo; nota do curador.)*
+- São **14** `@Scheduled` em `src/main`, e não 15 como dizia a nota.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `626de72`):* a classe `JobErrorLoggingTaskScheduler : ThreadPoolTaskScheduler()` está em `ScheduledJobErrors.kt`, mas o bean `taskScheduler` é declarado em `shared/infrastructure/scheduling/SchedulingConfiguration.kt` (`@Bean(defaultCandidate = false)`, `fun taskScheduler(builder: ThreadPoolTaskSchedulerBuilder)`); o `application.yaml` não tem `spring.task.execution.mode` e tem o logger do ShedLock em `OFF`; há 14 anotações `@Scheduled(` em `src/main`; a ARCHITECTURE §13 tem o item "Agendador (M6 E18, decisão (f))" com o `defaultCandidate = false`. O corpo do agendador e os testes não foram conferidos.
+
+### Listeners do `housekeeping`: geração de tarefas (M6 E02, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E02 - f7e6203c]] (item 3; resumo do agente a partir do handoff e do plano; D10 é decisão do orquestrador, revisável). Complementa os listeners de produção do texto literal e das subseções acima. A geração está em [[ZenyHotelManager - Módulo housekeeping]] ("Tarefas de governança (M6 E02)").
+
+- Listeners do `housekeeping` (`GuestCheckedOut`, `RoomMoved`, `BusinessDateAdvanced`): `@ApplicationModuleListener`, ator sistema e `@Audited("housekeeping.task.generate")`, como o `ChecklistRoutineListener`.
+- Guarda do avanço atrasado (D10): um `BusinessDateAdvanced` cuja `current` é anterior à `HotelApi.currentBusinessDate()` é ignorado, com log `WARN` que traz as duas datas. A guarda fica no listener, não em `generateForDate`, para que as chamadas diretas dos testes não dependam dela.
+- Convivência com as rotinas de checklist: o `BusinessDateAdvanced` tem agora dois ouvintes (rotinas de checklist e governança); o outbox registra uma publicação por listener, e a falha de um não impede o outro.
+- Idempotência por entrega repetida: reprocessar o mesmo evento não cria segunda tarefa nem falha o listener (unicidade + `ON CONFLICT DO NOTHING`). Testado com 4 entregas simultâneas do mesmo check-out.
+- Ordem dos eventos: o resultado é o mesmo com o check-out entregue antes ou depois do avanço (uma `CHECKOUT` em D; nenhuma `STAYOVER` nem `PRE_ARRIVAL` em D+1 na estadia de uma noite com chegada alocada em D+1).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `c2ae72a`):* `housekeeping/application/HousekeepingTaskListeners.kt` tem três métodos `@ApplicationModuleListener`. O corpo da guarda e os testes não foram lidos.
+
+### Cadeia de classes nos logs de falha e filtro do ShedLock (M6 E21, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (item 3; resumo do agente (escriba) do handoff da E21). Substitui, nas duas subseções da E18 acima, o logger do ShedLock em `OFF` (decisão (d) da E18) e cumpre a pendência dos quatro jobs; a etapa está em [[ZenyHotelManager - Estado por marco]] ("M6 E21"). Os logs, em [[ZenyHotelManager - Docker, observabilidade e CI]].
+
+- `ExceptionClasses.chain` (`shared`): devolve `A <- B <- C`, com proteção contra ciclo e teto de 10 elos. É usado pelo agendador, pelos quatro jobs (`OutboxMetrics`, `FileOrphanPurgeJob`, `ProvisionalReservations`, `InventoryHorizonJob`), pelo FCM e pelos logs do `409`. Regra: usar `ExceptionClasses.chain` em todo log de falha.
+- Os quatro jobs agora logam a falha com o nome do job e só a cadeia de classes, sem a mensagem (como o tratador do agendador da E18). Teste: `JobFailureLogTest`, com sentinela na mensagem, na causa e nas suprimidas.
+- ShedLock (§13 da ARCHITECTURE): o `OFF` do logger do `JdbcTemplateStorageAccessor` (decisão (d) da E18) foi **substituído** pelo `ShedLockLogFilter`, um `TurboFilter` que descarta só os eventos com exceção desse logger, tanto no `Throwable` do evento quanto nos `params`. O "Unlock failed after 10 attempts" voltou a aparecer.
+- O instalador é um listener em `META-INF/spring.factories`; sobrevive à reinicialização do logging do Boot, inclusive na saída ECS do `prod`. Depende da API clássica do SLF4J e é fail-open se o backend não for Logback; rever ao subir o ShedLock, junto do `KeepAliveLockProvider` (fora do escopo).
+- Testes: `ShedLockLogFilterTest` (as duas formas, um `JdbcTemplateLockProvider` real e uma mensagem sem exceção) e `ShedLockLogFilterStructuredOutputTest` (saída ECS do `prod`).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* existem `shared/ExceptionClasses.kt` (com `ExceptionClassesTest`), `shared/infrastructure/scheduling/ShedLockLogFilter.kt` e `ShedLockLogFilterInstaller.kt`, registrado em `META-INF/spring.factories` como `ApplicationListener`, e os testes `JobFailureLogTest`, `ShedLockLogFilterTest` e `ShedLockLogFilterStructuredOutputTest`; o `application.yaml` não cita mais o `JdbcTemplateStorageAccessor`.
+
+### Job do prazo de guarda e ouvinte de ocorrências do `housekeeping` (M6 E06, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (item 4; resumo do agente (escriba) do handoff e do plano da E06). Complementa os jobs e listeners acima. As regras de sujeito do ouvinte estão em [[ZenyHotelManager - Módulo housekeeping]] ("Achados e perdidos e danos (M6 E06)"); o adiamento nos testes, em [[ZenyHotelManager - Testes de integração]] ("M6 E06").
+
+- **Job `LostAndFoundExpiryJob`** (`housekeeping/infrastructure/`, como o `InventoryHorizonJob`), `@Scheduled` com ShedLock de nome `housekeeping-lost-found-expiry`: uma vez por dia lista os itens `STORED` vencidos ainda não avisados, grava `expiry_notified_at` e avisa **uma vez por item** quem tem `housekeeping.lostfound.manage`, com o tipo `housekeeping.lost-found-expired`, só com id, UH ou área e data em que foi achado, sem texto livre. Não descarta e não muda a versão do item. Adiado no `@IntegrationTest` (constante `LOST_FOUND_EXPIRY_DEFERRED`). Linha nova na tabela da ARCHITECTURE §13. Teste: `HousekeepingLostAndFoundExpiryJobTest` (job chamado direto; segunda execução não repete) e `LostAndFoundItemExpiryTest` (fusos de Tóquio e Manaus nas duas bordas).
+- **Ouvinte de `ChecklistCompleted` do `housekeeping`** (`HousekeepingOccurrenceListener`): assíncrono (Modulith), idempotente pelo índice único (`executionId`, `itemKey`, tipo); regras de sujeito no Módulo housekeeping.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `housekeeping/infrastructure/LostAndFoundExpiryJob.kt` tem `const val LOCK_NAME = "housekeeping-lost-found-expiry"`; existem `HousekeepingOccurrenceListener.kt`, `HousekeepingLostAndFoundExpiryJobTest.kt` e `HousekeepingOccurrenceListenerTest.kt`. A linha da ARCHITECTURE §13 não foi lida.
+
+### `OutboxMetrics.refresh()` serializado (M6 E23, 2026-11-20)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E23 - c0ccfce5]] (item 3; resumo do agente a partir do handoff da E23). **Complementa** as métricas do outbox (M2).
+
+O `OutboxMetrics.refresh()` (M2, `@Scheduled`) passou a ser serializado por um `ReentrantLock`, com o `now` capturado dentro do lock (commit `d94718a`, rodada 2). Antes, um refresh mais antigo que terminasse depois sobrescrevia o snapshot do mais novo (o `OutboxMetricsTest` falhou com idade 359,971 fora de [360, 420]). O `OutboxMetricsOrderingTest` prova a ordem (vermelho antes, verde depois). Ressalvas da revisão: o `withLock` não tem prazo (hoje só o `@Scheduled` chama em produção; trocar por `tryLock` se surgir outro chamador); a consulta do `read()` não tem `statement_timeout` (fora do escopo).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `e1cc451`):* `shared/infrastructure/events/OutboxMetrics.kt` tem `private val refreshLock = ReentrantLock()` (linha 49) e `refreshLock.withLock {` (linha 82); `events/OutboxMetricsOrderingTest.kt` existe; o commit `d94718a` ("Serializa o refresh do OutboxMetrics …", 2026-11-20 15:46) é posterior ao merge do lote E22–E09.
+
 ---
 
 ## Proveniência
@@ -157,3 +211,8 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-11-15 — [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E11 - df23f14d]] (capture_id: df23f14d-ec3c-4fa2-aa75-462913ddaf5e): gatilho do fechamento que só dispara o motor (`zeny.endofday.trigger.wait`) e evento `ReservationMarkedNoShow` (item 7 da captura).
 - 2026-11-15 — [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E14 - 998156dc]] (capture_id: 998156dc-c51d-47f2-ad9c-86f204f7236c): primeiro consumidor de produção de `ReservationMarkedNoShow` (o `fnrh`) e 9 listeners (item 3 da captura); nota do curador com o número conferido por `git`.
 - 2026-11-16 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E18 - a68d398b]] (capture_id: a68d398b-2037-4b20-af27-8039b163ae0e): `JobErrorLoggingTaskScheduler`, formato do log, logger do ShedLock em `OFF`, `spring.task.execution.mode: force` e atenção ao upgrade do ShedLock (item 4 da captura), na subseção nova "Log das exceções dos jobs: `JobErrorLoggingTaskScheduler`", que substitui a da decisão de 2026-11-13 (mantida com marca); remissão no marcador dos jobs; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-17 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (refação) - 6f1c16c9]] (capture_id: 6f1c16c9-e829-439f-8fdd-15aec4417f56): E18 refeita: `taskScheduler` com `defaultCandidate = false` no lugar do `spring.task.execution.mode: force`, sem dois `Executor` padrão, 14 `@Scheduled` (item 2 da captura), na subseção nova "Log das exceções dos jobs: refação"; marca do curador na subseção da execução perdida; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E02 - f7e6203c]] (capture_id: f7e6203c-7ba7-4e92-be3d-8a8344202972): listeners do `housekeeping`, guarda do avanço atrasado (D10), dois ouvintes do `BusinessDateAdvanced`, idempotência e ordem dos eventos (item 3 da captura), na subseção nova "Listeners do `housekeeping`"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (capture_id: 52521260-781d-465d-9991-c873f2c57f20): `ExceptionClasses.chain`, quatro jobs logando só a cadeia de classes e `ShedLockLogFilter` no lugar do `OFF` (item 3 da captura), na subseção nova "Cadeia de classes nos logs de falha e filtro do ShedLock (M6 E21)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (capture_id: 877344cc-c11a-4746-bb4e-acf32fcf7e8c): job `LostAndFoundExpiryJob` com ShedLock `housekeeping-lost-found-expiry` e ouvinte `HousekeepingOccurrenceListener` (item 4 da captura), na subseção nova "Job do prazo de guarda e ouvinte de ocorrências do `housekeeping` (M6 E06)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E23 - c0ccfce5]] (capture_id: c0ccfce5-c596-43e6-bc0d-49719675555a): `OutboxMetrics.refresh()` serializado por `ReentrantLock` e `OutboxMetricsOrderingTest` (item 3 da captura), na subseção nova "`OutboxMetrics.refresh()` serializado (M6 E23)"; nota do curador com a conferência por `git`.

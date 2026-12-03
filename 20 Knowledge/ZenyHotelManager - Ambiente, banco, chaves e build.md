@@ -120,6 +120,41 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 *Nota do curador:* o risco do `opentelemetry-api` já tem etapa dona, a M8 E17 (R10, tabela "Pendências do M8" acima), e consta como risco aceito no hub; a recomendação de uma etapa de manutenção antes disso é do handoff da E17, não decisão do usuário nem do `arquiteto`. As menções a "`-L` nos três lockfiles" em [[ZenyHotelManager - Estado por marco]] relatam os gates da M6 E11, E14, E15 e E16 e foram mantidas como registro.
 
+### Relógio do WSL: `systemd-timesyncd` desligado (M6 E18 refeita, 2026-11-17)
+
+Origem: [[2026-11-17 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (refação) - 6f1c16c9]] (item 6; resumo do agente a partir do handoff). Complementa esta nota; não houve mudança de código. O fim do lote E18–E03 (2026-11-18) reafirma a regra (ver [[ZenyHotelManager - Estado por marco]]).
+
+- Nesta máquina (WSL recriado em 2026-11-17, 16 núcleos, 39 GB), o `systemd-timesyncd` precisa ficar desligado (`sudo systemctl disable --now systemd-timesyncd`). Com ele ligado, o relógio salta ±25 s (NTP contra a hora do Windows, atrasada) e os testes de prazo do `endofday` caem em cascata (`lock_timeout`/`statement_timeout` e ShedLock com `usingDbTime`); o baseline da `main` chegou a ter 12 falhas no `endofday`. O usuário o desligou em 2026-11-17; não houve mudança de código. O gate levou 15 min.
+
+*Nota do curador:* a regra de memória do gate da E18 perdida (máquina de 14 GB, gate com o front parado), em [[ZenyHotelManager - Testes de integração]] ("M6 E18"), é da máquina anterior; a captura não diz se ela ainda vale no WSL novo.
+
+### `lock_timeout` de 10 s em toda conexão (M6 E21, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (item 2; resumo do agente (escriba) do handoff da E21). Complementa a §11 da ARCHITECTURE. O `409 CONCURRENT_UPDATE` está em [[ZenyHotelManager - Convenções de API]] ("`409 CONCURRENT_UPDATE` e idempotência no erro de trava (M6 E21)"). Decisão (a) da E21 (D1), do orquestrador pela opção recomendada, revisável.
+
+- `lock_timeout=10s` em toda conexão da aplicação, pelo parâmetro de partida `options` do `data-source-properties`, que sobrevive a `RESET ALL`. Uma requisição que espera trava além disso recebe `409 CONCURRENT_UPDATE`; uma etapa do fechamento nessa situação falha e fica retomável.
+- O Flyway usa um `SimpleDriverDataSource` próprio e **não herda** o prazo (nem `SET TIME ZONE` nem `logServerErrorDetail`, o que já era assim); um teste trava isso.
+- Ressalva: um pooler na frente do banco (PgBouncer em modo transação, proxies gerenciados) pode ignorar o `options`. Nota ao `arquiteto`: um guarda de partida que confira `SHOW lock_timeout` = `10s`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* o `src/main/resources/application.yaml` tem `options: "-c lock_timeout=10s"`, com o comentário "lock_timeout de 10 s (parâmetro de partida, que um RESET não desfaz)". O teste do Flyway não foi procurado.
+
+### Biblioteca XLSX: fastexcel (M6 E09, 2026-11-19)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E09 - af56646e]] (item 3; resumo do agente a partir do handoff da E09). **Complementa** "Travamento de dependências". Escolha da biblioteca pela H23 (b), decisão do usuário ([[ZenyHotelManager - Estado por marco]], "M6 E22"); uso em [[ZenyHotelManager - Módulo reporting]].
+
+- Biblioteca XLSX: `org.dhatim:fastexcel` 0.20.2 pelo catálogo `gradle/libs.versions.toml`; o `fastexcel-reader` só entra nos testes (para reler os arquivos exportados).
+- `gradle.lockfile` com 431 pacotes (e `buildscript-gradle.lockfile` com 74). `osv-scanner`: 0 Critical e 0 High; 2 Medium e 3 Low anteriores à etapa.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `a02cd7a`):* `gradle/libs.versions.toml` tem `fastexcel = "0.20.2"` e as bibliotecas `fastexcel = { module = "org.dhatim:fastexcel", version.ref = "fastexcel" }` e `fastexcel-reader = { module = "org.dhatim:fastexcel-reader", version.ref = "fastexcel" }`; a dependência entrou em `06ccec2`. As contagens dos lockfiles e o scanner não foram conferidos.
+
+### DNS do WSL e duração dos gates (M6 E23, 2026-11-20)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E23 - c0ccfce5]] (item 5; resumo do agente a partir do handoff da E23). **Complementa** a nota; a mesma recomendação volta nas capturas da E13 e da E12 ([[ZenyHotelManager - Testes de integração]] e [[ZenyHotelManager - Docker, observabilidade e CI]]).
+
+DNS do WSL nos gates (2026-11-20): o `resolv.conf` desta máquina (`nameserver 10.255.255.254`, `search Home 8.8.8.8`) leva cerca de 40 s para recusar um nome inexistente, e o `SerproFnrhGatewayAttackTest` (host `.invalid`, limite de 10 s) falha. Contorno: rodar o Gradle com `LOCALDOMAIN=" " RES_OPTIONS="timeout:1 attempts:1"` só no processo, com `--no-daemon`. Recomendação do orquestrador: corrigir o resolvedor da distro (por exemplo, tirar o `8.8.8.8` da linha `search`), que é configuração da máquina e fica com o usuário. Duração dos gates sob carga de outra sessão: de cerca de 27 a 54 min (houve estouros de 30 e 40 min sem falha de teste, e o gate final levou 29m 49s).
+
+*Nota do curador:* o `resolv.conf` da máquina não foi conferido; a correção do resolvedor segue com o usuário (Perguntas abertas do hub).
+
 ---
 
 ## Proveniência
@@ -130,3 +165,8 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-11-09 — [[2026-11-06 - ZenyHotelManager - atualização revisão de arquitetura dos roadmaps - c889f886]] (capture_id: c889f886-0719-4f28-984e-f2ef23ed9520): referências E11 trocadas por E14 e E15 no texto; donos e critérios das pendências do M8, em "Atualizações por capturas".
 - 2026-11-15 — [[2026-11-12 - ZenyHotelManager - atualização m5-recepcao-fnrh E12 - 2c135bbf]] (capture_id: 2c135bbf-8248-4987-a617-dcb3fa94c0a5): contagem dos lockfiles substituída e dependências da E11, LGPL e propriedades novas (G8), na seção do Spring Boot 4.1.2.
 - 2026-11-15 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E17 - cb3979d0]] (capture_id: cb3979d0-82db-4bb4-bf98-0a7b8630e398): `opentelemetry-api` 1.62.0 no runtime e osv-scanner sem extrator para `settings-gradle.lockfile` (item 5 da captura), na subseção "Supply chain na M6 E17".
+- 2026-11-27 — [[2026-11-17 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (refação) - 6f1c16c9]] (capture_id: 6f1c16c9-e829-439f-8fdd-15aec4417f56): `systemd-timesyncd` desligado no WSL recriado (item 6 da captura), na subseção nova "Relógio do WSL".
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento fim do lote E18-E03 - af1936ea]] (capture_id: af1936ea-7281-4cf4-b844-bc40f92f06dd): a regra do `systemd-timesyncd` reafirmada no fim do lote (remissão na subseção "Relógio do WSL").
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (capture_id: 52521260-781d-465d-9991-c873f2c57f20): `lock_timeout=10s` pelo `options` da conexão, Flyway sem o prazo e ressalva do pooler (item 2 da captura), na subseção nova "`lock_timeout` de 10 s em toda conexão (M6 E21)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E09 - af56646e]] (capture_id: af56646e-fe52-47db-9e35-be806e26ba13): fastexcel 0.20.2 pelo catálogo, `fastexcel-reader` só nos testes, lockfiles e scanner (item 3 da captura), na subseção nova "Biblioteca XLSX: fastexcel (M6 E09)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E23 - c0ccfce5]] (capture_id: c0ccfce5-c596-43e6-bc0d-49719675555a): DNS do WSL nos gates (`search Home 8.8.8.8`, contorno `LOCALDOMAIN`/`RES_OPTIONS`, recomendação ao usuário) e duração dos gates sob carga (item 5 da captura), na subseção nova "DNS do WSL e duração dos gates (M6 E23)".

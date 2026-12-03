@@ -108,6 +108,14 @@ Origem: [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 *Nota do curador (conferência por `git` em 2026-11-15, só leitura, no merge `b42ce6f`):* a linha do `fnrh` na tabela da §3.1 é "shared, hotel, reservations, guests, notifications, `frontdesk` (só a porta `RegistrationCardLabels`, M6 E15)", e o item da §3.1 sobre a `FolioOwnerDescriber` continua: "Do mesmo modo, a ficha de registro do `frontdesk` lê os rótulos dos códigos da FNRH pela porta `RegistrationCardLabels`, que o `frontdesk` define e o `fnrh` implementa (a única aresta `fnrh` → `frontdesk`)".
 
+### Aresta `housekeeping -> billing` (M6 E06, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (item 2; resumo do agente (escriba) do handoff e do plano da E06). Complementa o grafo de módulos. A cobrança de dano está em [[ZenyHotelManager - Módulo housekeeping]] ("Achados e perdidos e danos (M6 E06)").
+
+- Aresta nova `housekeeping -> billing`, já prevista na ARCHITECTURE §3.1 (linha do `housekeeping`) e sem ciclo (o `billing` não depende do `housekeeping`). O conjunto do `housekeeping` passa a `shared`, `hotel`, `rooms`, `checklists`, `billing` e as demais arestas já existentes de etapas anteriores (`reservations`, `staff`, `notifications`, conforme o plano); o `ModularityTest` está com o conjunto em igualdade exata. O `housekeeping` não depende de `frontdesk` nem de `endofday`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `housekeeping/HousekeepingModule.kt` tem `allowedDependencies = ["shared", "hotel", "rooms", "reservations", "checklists", "staff", "notifications", "billing"]`, o que confirma as arestas que a captura dava só pelo plano.
+
 ---
 
 ## Proveniência
@@ -117,3 +125,4 @@ Origem: [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-11-15 — [[2026-11-12 - ZenyHotelManager - atualização m5-recepcao-fnrh E12 (revisão humana) - 64ce6698]] (capture_id: 64ce6698-9d2c-4a1c-b4d0-af930d24bff5): ordem interna da camada Hospedagem decidida pelo usuário.
 - 2026-11-15 — [[2026-11-12 - ZenyHotelManager - atualização arquitetura e sincronização do M6 - 3a747cdc]] (capture_id: 3a747cdc-6309-4bfa-bea2-3f6cd483a30f): ordem aplicada na ARCHITECTURE (§3.1 e §3.2, `0e58cf9`), dependências conferidas, aresta prevista `fnrh` → `frontdesk` e nota sobre o `hotel` na tabela do `fnrh`; frase das exceções da revisão de 2026-11-06 marcada como superada em parte.
 - 2026-11-15 — [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E15 - c139da21]] (capture_id: c139da21-4f16-40bc-8cae-9ee2dc4444c3): portas invertidas da §3.1 (`RegistrationCardLabels` e `FolioOwnerDescriber`), aresta `fnrh` → `frontdesk` dada como implementada e divergência do `hotel` (item 3 da captura); nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (capture_id: 877344cc-c11a-4746-bb4e-acf32fcf7e8c): aresta `housekeeping -> billing` e conjunto de dependências do `housekeeping` (item 2 da captura), na subseção nova "Aresta `housekeeping -> billing` (M6 E06)"; nota do curador com o `allowedDependencies` conferido por `git`.

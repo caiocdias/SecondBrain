@@ -12,7 +12,7 @@ sources:
 ---
 # ZenyHotelManager - Módulo endofday
 
-Referência técnica do projeto [[ZenyHotelManager]]. Fechamento do dia: motor de etapas, execuções, pendências e gatilho automático. Estado: M6 E10 (2026-11-13, merge `01c6f0e`) e M6 E11 (2026-11-14, as 8 etapas financeiras e operacionais, seção "Etapas reais (M6 E11)" abaixo) concluídas; `daily-statistics` 800 e `end-of-day-reports` 900 entram na M6 E13 e seguem o "Contrato de etapa" abaixo.
+Referência técnica do projeto [[ZenyHotelManager]]. Fechamento do dia: motor de etapas, execuções, pendências e gatilho automático. Estado: M6 E10 (2026-11-13, merge `01c6f0e`) e M6 E11 (2026-11-14, as 8 etapas financeiras e operacionais, seção "Etapas reais (M6 E11)" abaixo) concluídas; `daily-statistics` 800 e `end-of-day-reports` 900 entram na M6 E13 e seguem o "Contrato de etapa" abaixo. *Nota do curador:* a E13 (2026-11-20) acrescentou também `end-of-day-pending` 950; são 11 etapas (seção "Snapshot, arquivo e pendências do fechamento (M6 E13)").
 
 Referências como "ARCHITECTURE §x", "RF-…", "RN-…" e "Hn" apontam para `docs/ARCHITECTURE.md` (§3.1, §10 e §13) e `docs/roadmaps/roadmap-m6-operacao-fechamento.md` do repositório; plano em `docs/superpowers/plans/2026-11-12-m6-operacao-fechamento-e10.md`. Texto da captura de fechamento da E10 (relato do orquestrador do lote; o escriba não conferiu o código), integrado sem resumo, com as decisões do usuário da revisão humana da E10 (H12) aplicadas por cima. O estado e as decisões do lote estão em [[ZenyHotelManager - Estado por marco]] ("M6 E10"). A seção "Etapas reais (M6 E11)" traz o texto da captura de fechamento da E11 (resumo do agente a partir do handoff, do plano e do código; nem todo nome foi conferido no código), que vale sobre o texto da E10 onde diz; estado e decisões (a)–(j) da E11 em [[ZenyHotelManager - Estado por marco]] ("M6 E11").
 
@@ -103,7 +103,7 @@ Situação depois da M6 E11 entre colchetes, segundo a captura da E11 (seção "
 
 Origem: [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E11 - df23f14d]] (item 2), que complementa o texto da E10 acima e o substitui onde dito. Fontes da captura: handoff da E11 no roadmap, plano `docs/superpowers/plans/2026-11-13-m6-operacao-fechamento-e11.md` e código (lidos diretamente `reservations/NightCharges.kt`, `endofday/application/EndOfDayItems.kt` e a lista de `endofday/application/steps/`; o resto vem do handoff e do plano, e em divergência vale o código). A associação de cada etapa às chamadas de API segue o plano e o roadmap, não a leitura do corpo de cada etapa. Decisões (a)–(j) da E11 em [[ZenyHotelManager - Estado por marco]] ("M6 E11").
 
-- **As 8 etapas** (nomes estáveis, publicados; posições de 100 em 100; 800 e 900 ficam para a E13), cada uma um bean `EndOfDayStepHandler` em `endofday/application/steps/`:
+- *(Lista completada pela M6 E13: 11 etapas, com 800, 900 e 950; seção "Snapshot, arquivo e pendências do fechamento (M6 E13)".)* **As 8 etapas** (nomes estáveis, publicados; posições de 100 em 100; 800 e 900 ficam para a E13), cada uma um bean `EndOfDayStepHandler` em `endofday/application/steps/`:
   - `no-show` 100 (`NoShowStep`): reservas confirmadas com chegada pendente (`ReservationsApi.pendingArrivals`) viram `NO_SHOW` com a multa da política copiada na reserva (RN-15); a UH alocada é solta no mesmo commit.
   - `pending-departures` 200 (`PendingDeparturesStep`): hospedadas com saída passada (`pendingDepartures`) geram uma pendência por fechamento; nenhum check-out automático.
   - `room-charges` 300 (`RoomChargesStep`): diárias, pacotes e taxa de turismo das hospedadas, por noite, com `PostingSource.END_OF_DAY`.
@@ -131,6 +131,58 @@ Origem: [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 *Nota do curador (conferência no repositório em 2026-11-15, só leitura, no merge `3eeef98` da E11):* `EndOfDayModule.kt` declara a lista de dependências acima; existem os oito arquivos de etapa em `endofday/application/steps/` com os nomes de classe acima, `EndOfDayItems.kt`, `reservations/NightCharges.kt` (`object ReservationNightCharges`, `data class StayCharges`) e a migração `reservations/V2026_11_13_1000__add_reservation_no_show.sql`; o `application.yaml` tem `zeny.endofday.trigger.wait: PT5S`; `StepAttemptLostException` aparece em `EndOfDayEngine.kt` e `EndOfDayRunTransitions.kt`. O corpo de cada etapa não foi lido.
 
+## Snapshot, arquivo e pendências do fechamento (M6 E13, 2026-11-20)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E13 - a78fbc91]] (item 1; resumo do agente extraído do handoff da E13; em divergência com o texto, vale o código da branch). **Complementa** a nota; a lista de etapas **substitui** a das "8 etapas" (que fica como está, com marca). As operações chamadas estão em [[ZenyHotelManager - Módulo reporting]]; estado e decisões em [[ZenyHotelManager - Estado por marco]] ("M6 E13").
+
+**Etapas novas**, em `endofday/application/steps/`:
+
+- `daily-statistics` (ordem 800): chama `ReportingApi.snapshotDailyStatistics(date)` na transação da própria etapa.
+- `end-of-day-reports` (ordem 900): chama `ReportingApi.archiveDayReports(date)`, que roda `REQUIRES_NEW` por tipo e só enxerga o snapshot já confirmado pela etapa 800 (por isso são etapas separadas, com commit entre elas; na mesma transação o arquivo falha por `lock_timeout` em toda tentativa).
+- `end-of-day-pending` (ordem 950): cria uma `EndOfDayIssue` por item de `ReportingApi.endOfDayPendingItems()`. Referência da pendência = id do item. `NOT_APPLICABLE` quando não há itens. A 950 foge do passo de 100 em 100 por decisão (etapa própria para as pendências) e a exceção está registrada no KDoc do contrato de etapa.
+- Nenhuma das três captura exceção: falha deixa a execução `FAILED` e retomável, com a data parada (sem avanço).
+
+**Dependência nova:** `endofday -> reporting`, só pela raiz do módulo e só com as três operações (`snapshotDailyStatistics`, `archiveDayReports`, `endOfDayPendingItems`). O `ModularityTest` confere a aresta exata. A ARCHITECTURE §3.1 recebeu a anotação do alcance na linha `endofday`, e a §13 lista as 11 etapas. Não há aresta `endofday -> files`: o `ArchivedReport.fileId` é `UUID`.
+
+**As 11 etapas na ordem** (100 a 1000, com 800, 900 e 950 novas): as oito da E11 nas ordens que a nota já registra, mais `daily-statistics` (800), `end-of-day-reports` (900), `end-of-day-pending` (950); o avanço da data segue sendo a última (1000). As oito anteriores não mudaram.
+
+**Tipos de pendência novos** (nas `EndOfDayIssue` da etapa 950):
+
+- `FOLIO_OPEN_BALANCE`
+- `CASHIER_SHIFT_OPEN`
+- `FNRH_SUBMISSION_PENDING`
+
+**Formato da mensagem:** `"<kind>: <detail>"`, onde o `detail` leva só número, código e status (sem saldo, sem nome de ponto de caixa, sem `lastFailure`, sem dado pessoal). O formato exato é coberto por `EndOfDayPendingFormatTest`.
+
+**Obrigação herdada, cumprida:** o teste do keep-alive da E10 agora existe: `EndOfDayKeepAliveTest` (keep-alive sob etapa longa). Na rodada 1 do fim da etapa ele deixou de depender da hora: parte de `ClockProvider.now()` (o falso da trava partia de 21:00Z e o `KeepAliveLockProvider` compara com o `ClockProvider` real) e o oráculo foi provado (sem keep-alive fica vermelho).
+
+**Duração medida (risco do render de PDF):** o `run_step` dá 0 ms nos testes porque o relógio dos testes fica parado. Por relógio de parede, numa data sem movimento: `daily-statistics` cerca de 7 ms e `end-of-day-reports` cerca de 40 ms (render de 20 a 30 ms). A duração com movimento real entra no `zeny.endofday.run.duration` da E10.
+
+**Compatibilidade:** fechamentos anteriores à etapa continuam válidos; datas sem snapshot não quebram painel nem relatórios (`EndOfDayPreE13RunTest`, `EndOfDayPreE13VariantsTest`). Datas fechadas antes do deploy ficam sem snapshot e sem PDF, sem recomposição.
+
+**Sem** endpoint novo, migração ou mudança em `api/openapi.yaml`. O `GET .../runs/{id}/issues` passa a devolver também essas pendências (ver as decisões em Estado por marco, "M6 E13").
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no fechamento `42f4392`):* `endofday/application/steps/` tem 11 arquivos, entre eles `DailyStatisticsStep.kt` (`NAME = "daily-statistics"`), `EndOfDayReportsStep.kt` (`"end-of-day-reports"`) e `EndOfDayPendingStep.kt` (`"end-of-day-pending"`); `EndOfDayModule.kt` tem `allowedDependencies = ["shared", "hotel", "notifications", "reservations", "billing", "rooms", "reporting"]`; os testes citados existem. As ordens 800, 900 e 950, o texto da ARCHITECTURE §3.1 e §13 e o formato da mensagem não foram lidos no código. O keep-alive sem teste das "Notas técnicas deixadas pela E11" fica cumprido por esta etapa.
+
+## `WARN` do `EndOfDayMetrics` no boot e cenário da Fase 1 (M6 E12, 2026-11-20)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 - cd8a9129]] (item 5; resumo do agente a partir do handoff da E12). **Complementa** a nota (Menor de produção). O gate está em [[ZenyHotelManager - Docker, observabilidade e CI]] ("Gate do M6 em `docker/gate/` (M6 E12)").
+
+- **WARN do `EndOfDayMetrics` no boot com banco novo:** o `refresh` agendado roda antes de o hotel existir e cai em `IllegalStateException`, registrando um `WARN`. Os gauges ficam `NaN` por até 30 s, e o alerta (`for: 5m`) não dispara. Sem efeito no fechamento. É um Menor de produção para manutenção: recomendado dar atraso inicial ao `refresh` ou tratar "hotel não criado" como "sem dado", sem `WARN`. Entra na lista `WARN_ALLOWED` do gate enquanto não for corrigido.
+- O fechamento real tem 11 etapas (100 a 1000, com `daily-statistics` 800, `end-of-day-reports` 900 e `end-of-day-pending` 950); o cenário da Fase 1 confere o snapshot, o `DAY_REPORT` e as pendências da data.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura):* no `310a8af`, `endofday/infrastructure/EndOfDayMetrics.kt:112` tem `log.warn("Não foi possível ler as métricas do fechamento do dia ({})", error.javaClass.simpleName)`. Fato posterior, do M7 (sem integrar nesta rodada): `c50289b` ("Trata hotel ainda não criado como "sem dado" nas métricas do fechamento (M7 E13, D1)", 2026-11-21) e `6f5ac4d` tratam o Menor; as capturas do M7 trazem o texto.
+
+## Decisões do usuário sobre o fechamento (H24, revisão humana da M6 E12, 2026-11-20)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 (revisão humana) - 35eb7be8]] (item 3; decisões do usuário na entrevista do fim do lote E23–E12, linha H24 do roadmap do M6). **Complementa** a seção "Snapshot, arquivo e pendências do fechamento (M6 E13)", cujas decisões confirma. Estado em [[ZenyHotelManager - Estado por marco]] ("M6 fim do lote E23–E12 e revisão humana da E12").
+
+- A aresta `endofday -> reporting` tem três operações da `ReportingApi`: snapshot, arquivo e `endOfDayPendingItems` (decisão a).
+- A lista do arquivo (`GET /api/v1/reports/archive`) devolve ids, sem URL assinada; o download é pelo `files`, com trilha (decisão b).
+- Com a FNRH sem integração (Q-12), cada submissão acumulada gera uma pendência `FNRH_SUBMISSION_PENDING` em cada fechamento; o agrupamento por tipo, enquanto a FNRH estiver desligada, fica para o M8 (decisão c).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura):* a linha H24 está no `8450920` com (a) a (c) como acima. A inclusão no M8 pelo `arquiteto` não foi verificada.
+
 ---
 
 ## Proveniência
@@ -140,3 +192,6 @@ Origem: [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-11-15 — [[2026-11-13 - ZenyHotelManager - atualização roadmap M6 manutenção transversal - 009e3130]] (capture_id: 009e3130-5bd9-4e8b-bd56-81c7fc440b81): saída prevista da validação local do cursor do `endofday` na M6 E18 (H13).
 - 2026-11-15 — [[2026-11-14 - ZenyHotelManager - atualização m6-operacao-fechamento E11 - df23f14d]] (capture_id: df23f14d-ec3c-4fa2-aa75-462913ddaf5e): M6 E11 (item 2 da captura): dependências e próxima migração substituídas, seção "Etapas reais (M6 E11)" com as 8 etapas, `EndOfDayItems`, chaves, gatilho, motor, avisos e notas técnicas, e situação das obrigações herdadas da E10; nota do curador com a conferência no merge `3eeef98`.
 - 2026-11-16 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E18 - a68d398b]] (capture_id: a68d398b-2037-4b20-af27-8039b163ae0e): validação local do cursor retirada e `rollbackFor = Throwable` local retirado das transições (itens 2 e 3 da captura), em "API".
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E13 - a78fbc91]] (capture_id: a78fbc91-6fbf-434d-bf66-d5733e25d205): etapas `daily-statistics` 800, `end-of-day-reports` 900 e `end-of-day-pending` 950, aresta `endofday -> reporting`, 11 etapas, tipos e formato das pendências, keep-alive testado, duração e compatibilidade (item 1 da captura), na seção nova "Snapshot, arquivo e pendências do fechamento (M6 E13)"; marcas do curador na linha de estado e na lista das 8 etapas; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 - cd8a9129]] (capture_id: cd8a9129-3735-422c-a1de-d1765e65d474): `WARN` do `EndOfDayMetrics` no boot com banco novo (Menor de produção) e o fechamento de 11 etapas no cenário da Fase 1 (item 5 da captura), na seção nova "`WARN` do `EndOfDayMetrics` no boot e cenário da Fase 1 (M6 E12)"; nota do curador com a conferência por `git` e os commits posteriores do M7.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 (revisão humana) - 35eb7be8]] (capture_id: 35eb7be8-46be-4ffe-b3bf-4fd5b645a88a): H24 (a) a (c) do usuário: três operações na aresta `endofday -> reporting`, lista do arquivo sem URL, ruído da FNRH no M8 (item 3 da captura), na seção nova "Decisões do usuário sobre o fechamento (H24, revisão humana da M6 E12)".

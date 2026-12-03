@@ -45,6 +45,52 @@ Origem: [[2026-11-13 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 - Primeiro uso de produção do tipo `notifications.end-of-day-pending` (obrigatório no painel), pelo `EndOfDayIssues` do `endofday`, para quem tem `endofday.runs.read`; a chamada e o texto estão em [[ZenyHotelManager - Módulo endofday]] ("Pendências").
 
+### Primeiro uso de `task-assigned`: publicação do plano da governança (M6 E03, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (item 4; resumo do agente a partir do handoff e do plano; D8 do orquestrador, revisável). Publicação em [[ZenyHotelManager - Módulo housekeeping]] ("Distribuição: AssignmentPlan (M6 E03)").
+
+- Primeiro uso real do tipo `task-assigned` (`NotificationsTypes.TASK_ASSIGNED`, do catálogo do M2): quem avisa é o caso de uso de publicação do `housekeeping`, que passa a depender de `notifications` (o `notifications` não escuta eventos de negócio). Uma notificação por camareira com mudança. Título "Suas tarefas de DD/MM mudaram". Texto só com números de UH e nomes de área incluídos e removidos (nunca dado de hóspede), truncado em "e mais N" para caber no limite de 1000 caracteres do `notify`. "Não avisados": o colaborador sem usuário vinculado (`NO_USER`) ou cujo `notify` não produziu notificação, por exemplo painel desligado nas preferências ou usuário que não recebe (`NOT_DELIVERED`); a resposta da publicação os lista por id e motivo.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `41d9dcc`):* `notifications/NotificationTypes.kt` declara `TASK_ASSIGNED = NotificationTypeCode("notifications.task-assigned")` ("Tarefa atribuída a você"); `AssignmentPlansService.kt` o usa e monta o título `"Suas tarefas de ${date.format(DAY_MONTH)} mudaram"`; `HousekeepingModule.kt` declara `notifications` nas dependências.
+
+### FCM: falha da assinatura sem mensagem (M6 E21, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (item 5; resumo do agente (escriba) do handoff da E21; decisão (c) do orquestrador, revisável).
+
+- `FcmPushGateway.requestAccessToken`: a `JOSEException` de `SignedJWT.sign` e a `RuntimeException` da montagem da asserção são capturadas e viram o `TemporaryFailure` que já existia, sem a mensagem nem material de chave no log (só a cadeia de classes, `ExceptionClasses.chain`). O aviso segue o caminho de falha que o módulo já tem.
+- Ponto de injeção: o parâmetro `signerFactory` do construtor, público (decisão (c)). Teste: `FcmPushGatewayTest`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* existem `notifications/infrastructure/FcmPushGateway.kt` e `FcmPushGatewayTest.kt`; o corpo não foi lido.
+
+### Tipo `housekeeping.task-conflict`, declarado pelo módulo (M6 E19, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E19 - a4e860e6]] (item 3; resumo do agente (escriba) do handoff e do plano da E19). Complementa o catálogo de tipos. O conflito está em [[ZenyHotelManager - Módulo housekeeping]] ("Execução offline e conflito RN-22 (M6 E19)").
+
+- Tipo `housekeeping.task-conflict`, **declarado pelo próprio módulo** em `HousekeepingNotificationTypes` e publicado como bean numa `@Configuration` do `housekeeping` (precedentes `ReservationsNotificationTypes`, `BillingNotificationTypes`); `notifications/NotificationTypes.kt` não foi tocado. Isto complementa a lista de tipos do catálogo (`task-assigned`, `room-released`, `inspection-rejected`, `urgent-work-order`, `low-stock`, `integration-failure`, `end-of-day-pending`), que passa a ter mais um.
+- O `NotificationsApiTest` **fixa a lista exata** de tipos de aviso: cada tipo novo declarado por módulo entra nela (o gate ficou vermelho em `0801003` por isso; corrigido em `d5cb695`). Destinatários por permissão (`NotificationRecipients`): `housekeeping.assignments.manage`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `housekeeping/HousekeepingNotificationTypes.kt` declara `TASK_CONFLICT = NotificationTypeCode("housekeeping.task-conflict")`; `d5cb695` é "Acrescenta o tipo de aviso do housekeeping à lista do catálogo no teste das preferências".
+
+### Primeiros emissores de `room-released` e `inspection-rejected` (M6 E05, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E05 - 43fe5d8e]] (item 3; resumo do agente (escriba) do handoff e do plano da E05; D5 e D6, decisão (a) do orquestrador, revisável). O aviso de UH liberada está em [[ZenyHotelManager - Módulo housekeeping]] ("Inspeção e liberação da UH (M6 E05)").
+
+Os tipos `room-released` (RF-NOT-01) e `inspection-rejected`, que já constavam do catálogo sem emissor, passam a ser emitidos pelo `housekeeping`:
+- `room-released`: destinatários por permissão `housekeeping.tasks.read`, menos quem agiu; só na passagem não pronta -> pronta.
+- `inspection-rejected`: a camareira atribuída (por usuário, via `StaffApi`), com a UH e a contagem de itens.
+
+Ambos sem dado de hóspede. Nesta etapa nenhum tipo novo foi criado no catálogo (`NotificationsApiTest`, que fixa a lista exata, não mudou por isso, segundo o handoff, que não o cita). A própria captura diz que esta última afirmação é inferência do escriba.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `RoomReleaseNotices.kt` e `HousekeepingInspections.kt` citam `notifications.room-released` e `notifications.inspection-rejected`; o `NotificationsApiTest` não foi lido.
+
+### Tipo `housekeeping.lost-found-expired` (M6 E06, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (item 6; resumo do agente (escriba) do handoff e do plano da E06). Precedente: `housekeeping.task-conflict` da E19, acima. O job que avisa está em [[ZenyHotelManager - Eventos e jobs]].
+
+- Tipo novo, do próprio `housekeeping`: `housekeeping.lost-found-expired`. Destinatários: quem tem `housekeeping.lostfound.manage`; uma vez por item vencido; só id, UH ou área e data em que foi achado; sem texto livre nem dado de hóspede. Entra na lista exata do `NotificationsApiTest`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `HousekeepingNotificationTypes.kt` declara `LOST_FOUND_EXPIRED = NotificationTypeCode("housekeeping.lost-found-expired")`.
+
 ---
 
 ## Proveniência
@@ -52,3 +98,8 @@ Origem: [[2026-11-13 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-10-22 — [[2026-10-22 - ZenyHotelManager - Módulo notifications - 29724dad]] (capture_id: 29724dad-1187-4a9a-8781-f2652c064c0d): texto literal do `CLAUDE.md` do repositório ZenyHotelManager (linhas 250–259, commit `a6c0f03`), integrado sem alteração; o tipo Knowledge em `20 Knowledge/` foi escolhido pelo usuário no processamento.
 - 2026-11-15 — [[2026-11-12 - ZenyHotelManager - atualização m5-recepcao-fnrh E12 - 2c135bbf]] (capture_id: 2c135bbf-8248-4987-a617-dcb3fa94c0a5): primeiro disparo de `integration-failure` pelo `fnrh` e o `printing` sem aresta para o `notifications` (G10), em "Atualizações por capturas" (seção criada).
 - 2026-11-15 — [[2026-11-13 - ZenyHotelManager - atualização m6-operacao-fechamento E10 - 1e4f709b]] (capture_id: 1e4f709b-7bbd-4c39-9725-1926aef1ca98): primeiro uso de produção do tipo `notifications.end-of-day-pending` (item 5 da captura).
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (capture_id: 493d72a8-ca6c-4287-87d7-34dd52154c9f): primeiro uso de `task-assigned` pela publicação do plano da governança (item 4 da captura); nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (capture_id: 52521260-781d-465d-9991-c873f2c57f20): `JOSEException` e falha da montagem da asserção capturadas no FCM e `signerFactory` público (item 5 da captura), na subseção nova "FCM: falha da assinatura sem mensagem (M6 E21)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E19 - a4e860e6]] (capture_id: a4e860e6-db23-408b-93cf-971ec88d0151): tipo `housekeeping.task-conflict` declarado pelo módulo e lista exata do `NotificationsApiTest` (item 3 da captura), na subseção nova "Tipo `housekeeping.task-conflict`, declarado pelo módulo (M6 E19)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E05 - 43fe5d8e]] (capture_id: 43fe5d8e-211c-42fa-86ba-ac59160bb200): primeiros emissores de `room-released` e `inspection-rejected`, pelo `housekeeping` (item 3 da captura), na subseção nova "Primeiros emissores de `room-released` e `inspection-rejected` (M6 E05)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (capture_id: 877344cc-c11a-4746-bb4e-acf32fcf7e8c): tipo `housekeeping.lost-found-expired` (item 6 da captura), na subseção nova "Tipo `housekeeping.lost-found-expired` (M6 E06)"; nota do curador com a conferência por `git`.

@@ -25,7 +25,7 @@ Documentação, mensagens ao usuário e commits em pt-BR; código, API e banco e
 
 ## Estado
 
-- M0 a M4 concluídos. M5 concluído em 2026-11-12 (gate E12, merge `ab8b406`), salvo a E09 `#bloqueada` (Q-12, cobrada no M8 E13). M6 (18 etapas): E01, E10, E11 e E14 a E18 `#concluida`, demais `#pendente`; E18 e E01 só na branch do M6, sem merge na `main`. Detalhes em [[ZenyHotelManager - Estado por marco]].
+- M0 a M4 concluídos. M5 concluído em 2026-11-12 (gate E12, merge `ab8b406`), salvo a E09 `#bloqueada` (Q-12, cobrada no M8 E13). M6 concluído em 2026-11-20 com a Fase 1 da SPEC (revisão humana da E12 aprovada, H24): 23 etapas `#concluida`, gate em `c34e733` (cópia limpa `9775ed1`: 4885 testes, 0 falhas); todos os lotes do M6 na `main` e no `origin/main` (último merge `93b3124`). Detalhes em [[ZenyHotelManager - Estado por marco]].
 - Referência técnica no brain desde 2026-10-22 (decisão do usuário), carregada pelo hook `load-brain.py`, que exige `BRAIN: carregado (ZenyHotelManager)`.
 - Roadmaps M5 a M10 no formato da skill `development-roadmap`, executados com `claude --agent`: `arquiteto` desenha e revê, `orquestrador` planeja e executa.
 - Dependências: lockfiles estritos e `osv-scanner` sem Critical/High; leia [[ZenyHotelManager - Ambiente, banco, chaves e build]] antes de mexer nelas.
@@ -66,8 +66,10 @@ Módulos:
 - [[ZenyHotelManager - Hospedagem e recepção]]: transições de hospedagem e `frontdesk` (check-in, walk-in, check-out, troca de UH, early, recados).
 - [[ZenyHotelManager - Módulo fnrh]]: FNRH/Serpro: configuração, porta e adaptador, falhas, saneador, validador, envio assíncrono (E08, padrão de M7 e M8), no-show (M6 E14). Leia antes da E09.
 - [[ZenyHotelManager - Módulo printing]]: agentes, impressoras, fila, token e documentos (E11). Leia antes de criar um documento.
-- [[ZenyHotelManager - Módulo endofday]]: fechamento do dia: motor, as 8 etapas (E11), pendências, gatilho.
-- [[ZenyHotelManager - Módulo housekeeping]]: governança: tipos de limpeza, créditos, faxinas programadas (M6 E01). Leia antes da E02.
+- [[ZenyHotelManager - Módulo endofday]]: fechamento do dia: motor, as 11 etapas (E11, E13), pendências, gatilho.
+- [[ZenyHotelManager - Módulo housekeeping]]: governança: limpeza, tarefas, distribuição, execução online e offline, inspeção, achados e danos (M6 E01 a E06, E19).
+- [[ZenyHotelManager - Módulo maintenance]]: OS corretivas, custos, anexos, aviso urgente, bloqueio da UH em OOO/OOS (M6 E07); OS por checklist e offline (E08).
+- [[ZenyHotelManager - Módulo reporting]]: painel do dia, relatórios, pendências do fechamento, CSV/XLSX (M6 E09); snapshot diário e arquivo dos PDFs (E23).
 
 ## Atualização por capturas
 
@@ -75,16 +77,17 @@ Decisão do usuário (2026-10-22). Sessões no repositório são agentes externo
 
 ## Próximos passos
 
-- Revisão humana da M6 E11 (usuário); M6 (`orquestrador`): E02 e demais; `arquiteto`: manutenção do `fnrh` e pendências da E14 a E16, da E18 e da E01 (Estado por marco).
-- Avisar o front desktop (M6 E18): `""` em data ou instante opcional agora dá `400 INVALID_FORMAT`.
-- Sincronizar M7 a M10 com o código antes do primeiro lote de cada um (regra 2 de `docs/roadmaps/README.md`; divergências nas "Notas para o plano").
+- Revisão humana da M6 E11 (usuário); `arquiteto`: texto da nota da E13 e ruído da FNRH no M8 (H24), pautas das etapas do M6, manutenção do `fnrh` e pendências da E14 a E16 (Estado por marco).
+- Avisar o front desktop e os apps (itens "Avisar" das subseções M6 de Estado por marco): entrada estrita (E20), `409 CONCURRENT_UPDATE` retentável (E21), contratos da governança (E04 a E06, E19), `expectedArrivalTime` a reenviar na alteração (E22), `/api/v1/work-orders` (E07, E08) e `/api/v1/reports/*` (E09, E23).
+- Sincronizar M7 (o próximo) a M10 com o código antes do primeiro lote de cada um (regra 2 de `docs/roadmaps/README.md`; divergências nas "Notas para o plano").
 
 ## Perguntas abertas
 
 - O comando do hook (`python3` e shell POSIX) ainda não foi testado no Windows.
-- Sem confirmação do usuário (opção recomendada): decisões dos lotes do M5 e do M6, H10 e H13 do `arquiteto` e revisão humana de E13 e E07 do M5 (lista em [[ZenyHotelManager - Estado por marco]]). Risco aceito do `opentelemetry-api` 1.62.0: M8 E17. R7 a R13 e R16 do arquiteto: revisáveis.
+- DNS do WSL (`search Home 8.8.8.8`): corrigir o resolvedor da distro fica com o usuário ([[ZenyHotelManager - Ambiente, banco, chaves e build]]).
+- Sem confirmação do usuário (opção recomendada): decisões dos lotes do M5 e do M6 (salvo as confirmadas, como a H22 e a H24), H10, H13 e H21 do `arquiteto` e revisão humana de E13 e E07 do M5 (lista em [[ZenyHotelManager - Estado por marco]]). Risco aceito do `opentelemetry-api` 1.62.0: M8 E17. R7 a R13 e R16 do arquiteto: revisáveis. M8: mapear a hora de chegada das OTAs para a hora prevista (M6 E22).
 - Dividir o M8 (18 etapas) em dois arquivos: oferecido, não aplicado.
-- PF-01 (setores para recados) e PF-02 (aprovação no histórico do desfazer check-in) do front desktop: pedidos abertos; ver [[ZenyHotelManager - Hospedagem e recepção]].
+- Pedidos abertos do front desktop: PF-01 (setores dos recados) e PF-02 (aprovação no desfazer check-in), em [[ZenyHotelManager - Hospedagem e recepção]]; PF-05 (nomes na cotação) e PF-06 (prévia da alteração), nas notas do `reservations`.
 - Q-07 (retenção) no padrão da SPEC até confirmação; fornecedores e hospedagem (Q-05, Q-06, Q-02, Q-03, Q-13) seguem do usuário, com as etapas afetadas `#bloqueada`.
 
 ## Conhecimento relacionado
@@ -128,3 +131,26 @@ Decisão do usuário (2026-10-22). Sessões no repositório são agentes externo
 - 2026-11-16 — [[2026-11-15 - ZenyHotelManager - pedido do front PF-02 Histórico do desfazer check-in com a aprovação do superior - b6c7bc32]] (capture_id: b6c7bc32-8f7c-4952-85c0-7e210f2b7f81): PF-02.
 - 2026-11-16 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E18 - a68d398b]] (capture_id: a68d398b-2037-4b20-af27-8039b163ae0e): M6 E18.
 - 2026-11-16 — [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E01 - dd5e01e3]] (capture_id: dd5e01e3-3041-431b-81f8-3b801eec3fff): M6 E01 e índice do `housekeeping`.
+- 2026-11-27 — [[2026-11-17 - ZenyHotelManager - pedido do front PF-05 Nomes do tipo de UH e do plano nas combinações indisponíveis da cotação - fb78fb33]] (capture_id: fb78fb33-2f69-4330-89f3-6fac64e7198f): PF-05.
+- 2026-11-27 — [[2026-11-17 - ZenyHotelManager - pedido do front PF-06 Prévia do novo total antes de salvar a alteração de uma reserva - 94ef30f4]] (capture_id: 94ef30f4-b214-4153-82e6-a077abde2d67): PF-06.
+- 2026-11-27 — [[2026-11-17 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (refação) - 6f1c16c9]] (capture_id: 6f1c16c9-e829-439f-8fdd-15aec4417f56): M6 E18 refeita (H15).
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E01 (refação) - 3bd9134b]] (capture_id: 3bd9134b-ce47-42ae-b409-5e8e182f322b): M6 E01 refeita.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E02 - f7e6203c]] (capture_id: f7e6203c-7ba7-4e92-be3d-8a8344202972): M6 E02.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (capture_id: 493d72a8-ca6c-4287-87d7-34dd52154c9f): M6 E03.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento fim do lote E18-E03 - af1936ea]] (capture_id: af1936ea-7281-4cf4-b844-bc40f92f06dd): fim do lote E18–E03 (merge, H18, H19).
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento revisão do arquiteto (E04 e E19 a E22) - 86776ea1]] (capture_id: 86776ea1-07fd-4682-b36c-4312bf66cf9d): M6 com 22 etapas, H20 e H21.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E20 - 27e226dd]] (capture_id: 27e226dd-e4c5-4d42-9a04-dae7a516e8ad): M6 E20 e aviso ao front.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E21 - 52521260]] (capture_id: 52521260-781d-465d-9991-c873f2c57f20): M6 E21 e aviso ao front.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (capture_id: 44c67e4e-867b-4045-bb52-bb01b5332fff): M6 E04 e aviso ao front.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E19 - a4e860e6]] (capture_id: a4e860e6-db23-408b-93cf-971ec88d0151): M6 E19 e aviso ao app da camareira.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E05 - 43fe5d8e]] (capture_id: 43fe5d8e-211c-42fa-86ba-ac59160bb200): M6 E05 e aviso aos apps.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E06 - 877344cc]] (capture_id: 877344cc-c11a-4746-bb4e-acf32fcf7e8c): M6 E06, aviso ao front e índice do `housekeeping`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento fim do lote E20-E06 - 15af1b35]] (capture_id: 15af1b35-b0ff-42ad-afc6-fd2f5deb26ba): fim do lote E20–E06 (merge `9dd7012`, 16 de 22, H22).
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E22 - cbcd0417]] (capture_id: cbcd0417-63ba-4c78-a9d6-b79812ea8b42): M6 com 23 etapas (H23), E22 e aviso ao front.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E07 - 6f2fe13e]] (capture_id: 6f2fe13e-8f13-477e-8a2f-e3a43ae2f8d2): M6 E07, índice do `maintenance` e aviso ao front.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E08 - 5197dad3]] (capture_id: 5197dad3-f433-46cd-b53c-9d4ad5c52ed1): M6 E08 e aviso ao front.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E09 - af56646e]] (capture_id: af56646e-fe52-47db-9e35-be806e26ba13): M6 E09, índice do `reporting` e aviso ao front; merge `6f8d386` por conferência do curador.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E23 - c0ccfce5]] (capture_id: c0ccfce5-c596-43e6-bc0d-49719675555a): M6 E23 e DNS do WSL (Perguntas abertas).
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E13 - a78fbc91]] (capture_id: a78fbc91-6fbf-434d-bf66-d5733e25d205): M6 E13 e índice do `endofday` (11 etapas).
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 - cd8a9129]] (capture_id: cd8a9129-3735-422c-a1de-d1765e65d474): gate do M6 e fim da Fase 1 (salvo a revisão humana).
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E12 (revisão humana) - 35eb7be8]] (capture_id: 35eb7be8-46be-4ffe-b3bf-4fd5b645a88a): revisão humana da E12 aprovada, H24, merge `93b3124` e próximo passo (M7).

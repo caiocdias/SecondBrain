@@ -127,12 +127,66 @@ Origem: [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 ### Schema `housekeeping` (M6 E01, 2026-11-16)
 
+*Nota do curador (2026-11-27):* **execução perdida** (H15, [[ZenyHotelManager - Estado por marco]]): as migrações `V2026_11_15_*` e `V2026_11_16_*` citadas nesta subseção não existem mais. Vale a subseção "Schema `housekeeping`: refação", abaixo, que substitui esta.
+
 Origem: [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E01 - dd5e01e3]] (item 4; resumo do agente a partir do material do orquestrador do lote). Tabelas, restrições e carga inicial em [[ZenyHotelManager - Módulo housekeeping]] ("Banco").
 
 - Schema novo, `housekeeping`, com as migrações `housekeeping/V2026_11_15_1000__create_housekeeping.sql` e `V2026_11_15_1001__grant_housekeeping_to_app_role.sql`, a última migração do projeto no fechamento da E01 (substitui qualquer indicação anterior de "última migração"; a E18 não tinha migração). **A próxima migração do projeto precisa de versão posterior a `V2026_11_15_1001`** (substitui o "posterior a `V2026_11_14_1000`" da subseção "Schema `fnrh`: no-show" acima).
 - O trigger `housekeeping.refuse_delete` vale nas tabelas de tipo e de faxina (`cleaning_type` e `scheduled_cleaning`), e o papel da aplicação só tem DELETE em `cleaning_type_credit` (`DatabaseRolesTest`, `NO_DELETE_TABLES`).
 
 *Nota do curador (conferência por `git` em 2026-11-16, só leitura):* no `0d3eba1`, as duas migrações existem em `db/migration/housekeeping/`, e a anterior a elas é `fnrh/V2026_11_14_1000__add_fnrh_no_show.sql`, como a correção c383eb2b diz. Na ponta da branch `roadmap/m6-operacao-fechamento` (`adba5e3`, M6 E02 `#em-andamento`, ainda sem captura), já existem também `housekeeping/V2026_11_16_1000__create_housekeeping_task.sql` e `V2026_11_16_1001__grant_housekeeping_task_to_app_role.sql`: quem criar migração a partir dessa ponta precisa de versão posterior a `V2026_11_16_1001`. O conteúdo das migrações não foi lido.
+
+### Schema `housekeeping`: refação (M6 E01, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E01 (refação) - 3bd9134b]] (item 4; resumo do agente a partir do handoff e do plano). Substitui a subseção "Schema `housekeeping`", acima. Tabelas, restrições e carga inicial em [[ZenyHotelManager - Módulo housekeeping]] ("Banco").
+
+- As migrações do schema `housekeeping` são `V2026_11_17_1000..1003` (nomes e conteúdo em [[ZenyHotelManager - Módulo housekeeping]], "Banco"), e não as `V2026_11_15_*` da execução perdida. O padrão de ordem e grants é o do `endofday` (`create_*`, depois `grant_*_to_app_role`).
+- **A próxima migração precisa de versão posterior a `V2026_11_17_1003`** (`outOfOrder` desligado). Nesta branch a E18 não acrescentou migração. *(Substituída pela subseção "Schema `housekeeping`: tarefas (M6 E02)", abaixo.)*
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `83a5839`):* as quatro migrações existem em `db/migration/housekeeping/`. Na subseção "Piso efetivo do driver", acima, o commit `04004ba` (ARCHITECTURE §11) é da execução perdida da E18; a regra do piso é a mesma na refação ([[ZenyHotelManager - Convenções de API]], "Cursor e datas estritos: refação").
+
+### Schema `housekeeping`: tarefas (M6 E02, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E02 - f7e6203c]] (item 6; resumo do agente a partir do handoff e do plano). Complementa a subseção "Schema `housekeeping`: refação", acima; substitui a versão mínima da próxima migração. Tabela em [[ZenyHotelManager - Módulo housekeeping]] ("Tarefas de governança (M6 E02)").
+
+- Schema `housekeeping`: migrações `V2026_11_18_1000__create_housekeeping_tasks.sql` e `V2026_11_18_1001__grant_housekeeping_tasks_to_app_role.sql`. A próxima migração vem depois de `V2026_11_18_1001`. *(Substituída pela subseção "Schema `housekeeping`: planos de distribuição (M6 E03)", abaixo.)*
+- A tabela entra em `NO_DELETE_TABLES` (DELETE recusado pelo banco).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `c2ae72a`):* as duas migrações existem em `db/migration/housekeeping/`, depois das quatro `V2026_11_17_*`; a 1000 termina com o trigger `housekeeping_task_never_deleted`.
+
+### Schema `housekeeping`: planos de distribuição (M6 E03, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (item 6; resumo do agente a partir do handoff e do plano). Complementa as subseções do schema `housekeeping`, acima; substitui a versão mínima da próxima migração. Tabelas em [[ZenyHotelManager - Módulo housekeeping]] ("Distribuição: AssignmentPlan (M6 E03)").
+
+- Schema `housekeeping`: tabelas `assignment_plan` e `assignment_plan_item` e as colunas `assigned_employee_id` e `assignment_position` em `housekeeping_task` (migrações `V2026_11_18_1100..1102`). A última migração agora é `V2026_11_18_1102`; **a próxima precisa de versão posterior a ela** (`outOfOrder` desligado). `DatabaseRolesTest` foi atualizado.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `41d9dcc`):* existem `V2026_11_18_1100__create_assignment_plans.sql`, `V2026_11_18_1101__grant_assignment_plans_to_app_role.sql` e `V2026_11_18_1102__add_task_assignee.sql`; a 1100 tem `assignment_plan_date_uk`, `assignment_plan_status_ck` e o trigger `assignment_plan_never_deleted`. Esta é a última migração do lote E18–E03; as etapas seguintes do M6 (capturas de 2026-11-19 em diante, ainda na Inbox) podem ter acrescentado outras.
+
+### Schema `housekeeping`: posse, conflito e colunas offline (M6 E19, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E19 - a4e860e6]] (item 4; resumo do agente (escriba) do handoff e do plano da E19). As colunas de execução da E04 (`V2026_11_19_1000` e `1001`) estão em [[ZenyHotelManager - Módulo housekeeping]] ("Execução da tarefa (M6 E04)"); posse e conflito, em "Execução offline e conflito RN-22 (M6 E19)".
+
+- O `housekeeping` passa a declarar `AppendOnlyTables` (exigido na partida) com `task_assignment` e `task_conflict`; a concessão ao papel da aplicação faz `REVOKE UPDATE, DELETE` (padrão `checklists/V2026_10_16_0341`); o `DatabaseRolesTest` e o `HousekeepingTaskSchemaTest` cobrem a coluna e a tabela só de inserção.
+- Colunas novas na tarefa: `has_conflict`, `change_seq`, `change_xid` (gatilho `shared.mark_offline_change`, índice `(change_xid, change_seq)`), com preenchimento das linhas existentes. Migrações com timestamp posterior a `V2026_11_19_1001`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* as migrações da E19 são `V2026_11_19_1100__create_task_assignment`, `1101__grant_task_assignment_to_app_role`, `1102__backfill_task_assignment`, `1103__add_task_offline_change`, `1200__add_task_has_conflict`, `1201__create_task_conflict` e `1202__grant_task_conflict_to_app_role`; `HousekeepingAppendOnlyTablesConfiguration.kt` declara o bean `AppendOnlyTables`. O SQL não foi lido.
+
+### Views de `rooms`, `housekeeping` e `maintenance` e número da OS (M6 E09, 2026-11-19)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E09 - af56646e]] (item 2; resumo do agente a partir do handoff da E09). **Complementa** a lista "Publicadas" das views `report_*`, acima. Quem lê é o `reporting` ([[ZenyHotelManager - Módulo reporting]]).
+
+- A lista "Publicadas" ganha, todas só sobre o próprio schema, sem texto livre, com `GRANT SELECT`/`REVOKE` por view: `rooms.report_room_status`, `rooms.report_out_of_order`, `housekeeping.report_tasks` (com `finished_at` e `worked_seconds`), `housekeeping.report_inspections` e `maintenance.report_work_orders`. (Antes, o `rooms` não publicava view.)
+- CHECK do formato do número da OS no `maintenance`: migração `V2026_11_19_2100`, corrigida para o ano de 2000 a 9999 em `V2026_11_19_2101`; é a mesma regra do `DocumentNumber`. Motivo: testes gravavam OS por SQL com número fora do formato e a listagem de OS dava 500.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `a02cd7a`):* as views são criadas em `rooms/V2026_11_19_2000__create_room_report_views.sql`, `housekeeping/V2026_11_19_2001__create_housekeeping_report_views.sql` e `maintenance/V2026_11_19_2002__create_maintenance_report_views.sql` (os nomes de arquivo não constam da captura); a `V2026_11_19_2101__fix_work_order_number_year_check.sql` tem `CHECK (number ~ '^OS-(20[0-9]{2}|2[1-9][0-9]{2}|[3-9][0-9]{3})-[0-9]{6,}$')`. Colunas e `GRANT`s não conferidos.
+
+### Schema `reporting` (M6 E23, 2026-11-20)
+
+Origem: [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E23 - c0ccfce5]] (item 4; resumo do agente a partir do handoff da E23). **Complementa** a nota. Uso em [[ZenyHotelManager - Módulo reporting]].
+
+Primeira migração do schema `reporting`: tabelas `daily_statistics` e `archived_report`, privilégios padrão só `SELECT, INSERT`, tabelas só de inserção (sem `UPDATE`/`DELETE`). Âncora no `DatabaseRolesTest`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `e1cc451`):* as migrações são `reporting/V2026_11_20_1000__grant_reporting_to_app_role.sql`, `V2026_11_20_1001__create_daily_statistics.sql` e `V2026_11_20_1002__create_archived_report.sql`. O conteúdo não foi lido.
 
 ---
 
@@ -150,3 +204,9 @@ Origem: [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E
 - 2026-11-16 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E18 - a68d398b]] (capture_id: a68d398b-2037-4b20-af27-8039b163ae0e): piso efetivo do pgjdbc em `-4712-01-01` e efeito do `infinity` (item 6 da captura), na subseção nova "Piso efetivo do driver"; a frase da última migração entrou já corrigida pela captura c383eb2b.
 - 2026-11-16 — [[2026-11-15 - ZenyHotelManager - atualização m6-operacao-fechamento E18 (correção) - c383eb2b]] (capture_id: c383eb2b-baa6-47c2-9eb7-545ebe5dfb34): a E18 não tem migração e a última era `V2026_11_14_1000` (substitui a frase do item 6 da captura a68d398b).
 - 2026-11-16 — [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E01 - dd5e01e3]] (capture_id: dd5e01e3-3041-431b-81f8-3b801eec3fff): schema `housekeeping`, migrações `V2026_11_15_1000` e `V2026_11_15_1001` e nova versão mínima da próxima migração (item 4 da captura), na subseção nova "Schema `housekeeping`"; nota do curador com a conferência por `git` e as migrações da E02 já na branch.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E01 (refação) - 3bd9134b]] (capture_id: 3bd9134b-ce47-42ae-b409-5e8e182f322b): E01 refeita: migrações `V2026_11_17_1000..1003` e próxima migração depois de `V2026_11_17_1003` (item 4 da captura), na subseção nova "Schema `housekeeping`: refação", que substitui a anterior (mantida com marca); nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E02 - f7e6203c]] (capture_id: f7e6203c-7ba7-4e92-be3d-8a8344202972): migrações `V2026_11_18_1000` e `V2026_11_18_1001` da `housekeeping_task`, `NO_DELETE_TABLES` e próxima migração depois de `V2026_11_18_1001` (item 6 da captura), na subseção nova "Schema `housekeeping`: tarefas"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E03 - 493d72a8]] (capture_id: 493d72a8-ca6c-4287-87d7-34dd52154c9f): tabelas `assignment_plan` e `assignment_plan_item`, colunas da atribuição e próxima migração depois de `V2026_11_18_1102` (item 6 da captura), na subseção nova "Schema `housekeeping`: planos de distribuição"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E19 - a4e860e6]] (capture_id: a4e860e6-db23-408b-93cf-971ec88d0151): `AppendOnlyTables` do `housekeeping` (`task_assignment`, `task_conflict`) e colunas `has_conflict`, `change_seq`, `change_xid` (item 4 da captura), na subseção nova "Schema `housekeeping`: posse, conflito e colunas offline (M6 E19)"; nota do curador com as migrações conferidas por `git`.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E09 - af56646e]] (capture_id: af56646e-fe52-47db-9e35-be806e26ba13): cinco views `report_*` novas de `rooms`, `housekeeping` e `maintenance` e o CHECK do número da OS (`V2026_11_19_2100` e `2101`) (item 2 da captura), na subseção nova "Views de `rooms`, `housekeeping` e `maintenance` e número da OS (M6 E09)"; nota do curador com as migrações conferidas por `git`.
+- 2026-11-27 — [[2026-11-20 - ZenyHotelManager - atualização m6-operacao-fechamento E23 - c0ccfce5]] (capture_id: c0ccfce5-c596-43e6-bc0d-49719675555a): primeira migração do schema `reporting` (tabelas só de inserção, privilégios `SELECT, INSERT`) (item 4 da captura), na subseção nova "Schema `reporting` (M6 E23)"; nota do curador com as migrações conferidas por `git`.

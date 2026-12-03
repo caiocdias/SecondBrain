@@ -62,9 +62,46 @@ Origem: [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E
 
 *Nota do curador (conferência por `git` em 2026-11-16, só leitura, no `0d3eba1`):* `checklists/ChecklistsApi.kt` declara `fun template(id: ChecklistTemplateId): ChecklistTemplateInfo?` e a `data class ChecklistTemplateInfo`; `checklists/application/ChecklistTemplates.kt` a implementa com `ChecklistTemplateInfo(it.id, it.name, it.context, it.active, it.publishedVersion)`. A etapa está na branch `roadmap/m6-operacao-fechamento`, ainda fora da `main`.
 
+*Nota do curador (2026-11-27):* esta subseção descreve a **execução perdida** da E01 (H15; o `0d3eba1` não existe mais). Na E01 refeita, a função devolve `ChecklistTemplateSummary`, e não `ChecklistTemplateInfo`: vale a subseção "`ChecklistsApi.template(id)`: refação", abaixo.
+
+### `ChecklistsApi.template(id)`: refação (M6 E01, 2026-11-18)
+
+Origem: [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E01 (refação) - 3bd9134b]] (item 2; resumo do agente a partir do handoff e do plano). Complementa o marcador "**API pública**" do texto literal; substitui, na subseção anterior, o tipo devolvido. Uso no vínculo do tipo de limpeza (D1) em [[ZenyHotelManager - Módulo housekeeping]].
+
+- `ChecklistsApi.template(id: ChecklistTemplateId): ChecklistTemplateSummary?`, nova. Devolve `ChecklistTemplateSummary(id, context, active, published)` (`published` = tem versão publicada) ou `null` se o modelo não existe. Serve ao vínculo do tipo de limpeza (D1) e fica no pacote público do `checklists`.
+- Ela revela existência, contexto e estado de um modelo a quem tem `housekeeping.config.manage` (impacto baixo, registrado pelo handoff).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `83a5839`):* `checklists/ChecklistsApi.kt` declara `fun template(id: ChecklistTemplateId): ChecklistTemplateSummary?` (linha 30) e a `data class ChecklistTemplateSummary(id, context, active, published)` (linha 89); `checklists/application/ChecklistTemplates.kt` a implementa com o nome qualificado `com.zeny.hotel.checklists.ChecklistTemplateSummary`, porque `checklists/application/ChecklistsPorts.kt` tem outra `data class ChecklistTemplateSummary` (é o "nome qualificado repetido" dos Menores da E01).
+
+### `currentVersion`, `completeExecutionIfOpen` e política de foto (M6 E04, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (item 3; resumo do agente (escriba) do handoff e do plano da E04; decisões (f) e (k) do orquestrador, revisáveis). Complementa a seção da `ChecklistsApi`. Quem chama é a execução da tarefa em [[ZenyHotelManager - Módulo housekeeping]] ("Execução da tarefa (M6 E04)").
+
+- `currentVersion(templateId): ChecklistVersionView?`: a versão publicada vigente de um modelo (antes não existia).
+- `completeExecutionIfOpen(..., ChecklistPhotoPolicy)`: trava a execução; se já foi concluída por fora, devolve "já concluída" sem erro e sem segundo `ChecklistCompleted`; aberta, conclui com as respostas e mantém o `422` de item obrigatório faltando. `ChecklistPhotoPolicy`: `REFUSE` (online, recusa foto obrigatória que não é de quem iniciou o checklist) e `TOLERATE` (offline, E19).
+- Decisão (f): a foto obrigatória precisa ser de quem iniciou o checklist, também quando a Governanta conclui (regra do `checklists`); decisão (k): se a Governanta inicia a tarefa, ela vira a executora, e a foto que a camareira mandar depois é recusada. Origem: I1 da Task 2 (a conclusão tolerava foto obrigatória com UUID qualquer). Teste: `ChecklistsApiHousekeepingOperationsTest`.
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `9dd7012`):* `checklists/ChecklistsApi.kt` declara `fun currentVersion(templateId: ChecklistTemplateId): ChecklistVersionView?` e `completeExecutionIfOpen`; `enum class ChecklistPhotoPolicy` está em `checklists/ChecklistExecutions.kt`. Os corpos não foram lidos.
+
+### Local da execução e descrição da ocorrência (M6 E08, 2026-11-19)
+
+Origem: [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E08 - 5197dad3]] (item 2; resumo do agente a partir do handoff da E08 e da ARCHITECTURE §6.2). **Complementa** a nota. Decisão D1 da E08 (o `checklists` guarda e publica o local da execução, informado pelo dono do sujeito), em [[ZenyHotelManager - Módulo maintenance]] ("OS por checklist, offline e observações (M6 E08)"), que usa o local para abrir a OS.
+
+- Novo tipo `ChecklistLocation(roomId | areaId)` na raiz do módulo.
+- `ChecklistsApi.startExecution(..., location)`: parâmetro `location` **obrigatório** (mudança de assinatura).
+- Colunas `location_room_id` e `location_area_id` na execução (`V2026_11_19_1900`); `ChecklistExecutionView.location` e `ChecklistCompleted.location` (padrão `null`).
+- Local de rotina: com sujeito `rooms.room` ou `rooms.area`, o local é o sujeito. Execução avulsa do cliente (endpoint e comando offline) fica sem local; a duplicata (`duplicateOf`) copia o local da original. O local **não** sai na resposta HTTP da execução.
+- `ChecklistTriggeredAction.describe` fica na raiz do `checklists`: regra única de descrição da ocorrência (rótulo, categoria, nota), usada por `housekeeping` e `maintenance`.
+- Aviso RN-13 no campo `note` das respostas de checklist: a observação da resposta não deve conter dado de hóspede (o aviso está também no `note` do DTO de resposta, onde só informa).
+
+*Nota do curador (conferência por `git` em 2026-11-27, só leitura, no `75bb5d8`):* `data class ChecklistLocation` está em `checklists/ChecklistExecutions.kt:80` e `fun ChecklistTriggeredAction.describe(` em `checklists/ChecklistsEvents.kt:65` (arquivos da raiz do módulo); a migração é `checklists/V2026_11_19_1900__add_execution_location.sql`. A assinatura completa de `startExecution` não foi lida.
+
 ---
 
 ## Proveniência
 
 - 2026-10-22 — [[2026-10-22 - ZenyHotelManager - Módulo checklists - 7039deec]] (capture_id: 7039deec-5120-42c1-baa7-0cbe1d8dd0b8): texto literal do `CLAUDE.md` do repositório ZenyHotelManager (linhas 220–249, commit `a6c0f03`), integrado sem alteração; o tipo Knowledge em `20 Knowledge/` foi escolhido pelo usuário no processamento.
 - 2026-11-16 — [[2026-11-16 - ZenyHotelManager - atualização m6-operacao-fechamento E01 - dd5e01e3]] (capture_id: dd5e01e3-3041-431b-81f8-3b801eec3fff): `ChecklistsApi.template(id)` e `ChecklistTemplateInfo` (item 2 da captura), na seção "Atualizações por capturas" (criada), com remissão no marcador "API pública"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-18 - ZenyHotelManager - atualização m6-operacao-fechamento E01 (refação) - 3bd9134b]] (capture_id: 3bd9134b-ce47-42ae-b409-5e8e182f322b): E01 refeita: `template(id)` devolve `ChecklistTemplateSummary(id, context, active, published)` e revela o estado do modelo a quem tem `housekeeping.config.manage` (item 2 da captura), na subseção nova "`ChecklistsApi.template(id)`: refação"; marca do curador na subseção da execução perdida; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E04 - 44c67e4e]] (capture_id: 44c67e4e-867b-4045-bb52-bb01b5332fff): `currentVersion`, `completeExecutionIfOpen` com `ChecklistPhotoPolicy` e decisões (f) e (k) sobre a foto obrigatória (item 3 da captura), na subseção nova "`currentVersion`, `completeExecutionIfOpen` e política de foto (M6 E04)"; nota do curador com a conferência por `git`.
+- 2026-11-27 — [[2026-11-19 - ZenyHotelManager - atualização m6-operacao-fechamento E08 - 5197dad3]] (capture_id: 5197dad3-f433-46cd-b53c-9d4ad5c52ed1): `ChecklistLocation`, `location` obrigatório em `startExecution`, colunas da migração `V2026_11_19_1900`, local de rotina e da duplicata, `ChecklistTriggeredAction.describe` e aviso RN-13 no `note` (item 2 da captura), na subseção nova "Local da execução e descrição da ocorrência (M6 E08)"; nota do curador com a conferência por `git`.
