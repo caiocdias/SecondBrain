@@ -47,7 +47,8 @@ Antes de codar, escreva no handoff da etapa ("Evidências e handoff", campo `Pla
 ## 6. Verificação
 
 - **Verificação rápida** antes de cada commit: o comando `rapida` de `.claude/verificacao.json` ou, sem esse arquivo, a linha "verificação rápida" do `CLAUDE.md`. Um hook também a roda quando você encerra um turno com código mudado e devolve a falha.
-- **Gate do projeto** (`gate` do mesmo arquivo, ou a linha "gate do projeto" do `CLAUDE.md`) uma vez, quando a etapa estiver pronta; no máximo 2 vezes por etapa.
+- **Gate do projeto** (`gate` do mesmo arquivo, ou a linha "gate do projeto" do `CLAUDE.md`) uma vez, quando a etapa estiver pronta; no máximo 2 vezes por etapa por falha do código. Gate que passa de 10 min é a exceção ao passo 5: rode-o com `run_in_background` e espere a notificação, sem conferir a saída no meio.
+- **Falha de ambiente não bloqueia etapa pronta.** É a falha em teste que a etapa não tocou, por timeout de conexão, container, porta ou recurso, e que passa quando rodado isolado. Essa rodada não conta no limite: registre-a no handoff e rode o gate de novo (até 3 rodadas extras). Se a mesma falha voltar, corrija a causa no repositório antes da rodada seguinte (timeout, retry ou isolamento da fixture), com teste e em commit próprio. Só marque `#bloqueada` por ambiente depois disso, com a correção tentada no handoff.
 - **Integridade dos testes** depois do gate verde:
 
   ```bash
@@ -62,7 +63,7 @@ Antes de codar, escreva no handoff da etapa ("Evidências e handoff", campo `Pla
 2. Despache o agente `revisor` deste plugin (`dev:revisor`) com o caminho do pacote. Não repasse sua opinião sobre o código.
 3. Corrija numa rodada só, com teste, o que for **Crítico** ou **Importante** e proceder. Achado que não procede: registre o porquê no handoff.
 4. Re-despache o revisor só se havia Crítico, escopado às correções. Importante que sobrar vira `Dívida:` no handoff. Menor só é registrado.
-5. Se as correções mudaram código, rode o gate de novo (o segundo e último).
+5. Se as correções mudaram código, rode o gate de novo (o segundo e último por falha do código).
 
 ## 8. Documentação no mesmo commit
 
