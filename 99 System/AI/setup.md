@@ -1,5 +1,7 @@
 # Configuração de máquina
 
+Para configurar o ChatGPT desktop em modo Codex, a CLI ou a extensão do Codex, consulte [[99 System/AI/setup-codex]].
+
 Documento principal sobre como preparar um computador (Linux, macOS ou Windows, com ou sem WSL) para usar este vault com o Claude Code. Executado por uma sessão curadora quando o usuário pede ("configure esta máquina", `/configurar-maquina`) ou aceita a proposta feita ao detectar uma máquina não configurada. Ponto de entrada: [[AGENTS]].
 
 ## O que fica onde

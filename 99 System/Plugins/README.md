@@ -2,6 +2,8 @@
 
 Marketplace local do Claude Code (`caio`) com os plugins pessoais do usuário. Não é conteúdo do brain: fica fora de buscas e do processamento da Inbox. O desenho e o porquê estão em [`docs/DESIGN-agente-unico.md`](docs/DESIGN-agente-unico.md); o plano da mudança, em [`docs/PLAN-agente-unico.md`](docs/PLAN-agente-unico.md); a linha de base das medições, em [`docs/MEDICOES-desempenho.md`](docs/MEDICOES-desempenho.md); o que o Claude Code faz com plugins locais, em [`docs/SPIKE.md`](docs/SPIKE.md).
 
+As skills nativas do Codex ficam em `codex/skills/`. Elas compartilham o formato, o template e os verificadores de roadmap de `dev/`. Instalação e sincronização em [[99 System/AI/setup-codex]].
+
 ## `dev` — desenvolvimento
 
 Não cita o brain em nenhum arquivo, para ser seguro em repositórios confidenciais (um teste garante).

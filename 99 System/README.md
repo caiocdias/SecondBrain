@@ -95,6 +95,10 @@ Os dois primeiros pedidos podem ser usados a partir de outros projetos, por um a
 - **Skill de projeto `processar-inbox`** (`.claude/skills/` do vault): disponível somente em sessões iniciadas na raiz do vault, para o curador incorporar a Inbox (`/processar-inbox` ou "processe minha Inbox").
 - As skills são apenas portas de entrada: os protocolos em `99 System/AI/` continuam sendo a fonte da verdade. As configurações em `~/.claude/` ficam fora do repositório do vault; as skills pessoais, não.
 
+## Integração com Codex
+
+Depois de clonar o vault, rode na raiz `python "99 System/Plugins/codex/setup.py"` (ou `python3`, conforme o ambiente). Abra um novo chat local no Codex e use `$roadmap` para planejar entregas, `$etapa` para executar uma delas ou `$second-brain` para consultar e capturar. Repita o comando após sincronizar o vault pelo Git para atualizar as skills. Escopo, checagem e uso econômico em [[99 System/AI/setup-codex]].
+
 ## Bases e Git
 
 - Consultas recomendadas para o recurso Bases: [[99 System/Bases/README]].

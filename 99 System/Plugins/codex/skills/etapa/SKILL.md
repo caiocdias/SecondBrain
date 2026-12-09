@@ -1,0 +1,17 @@
+---
+name: etapa
+description: Executa uma etapa elegível de um roadmap no repositório, com plano curto, implementação, testes, gate e handoff. Use para iniciar, continuar ou retomar uma etapa.
+---
+
+# Executar uma etapa de roadmap
+
+Trabalhe em uma etapa por chat. Use a seção do roadmap como contrato de entrega e os `AGENTS.md` aplicáveis como regras operacionais. Se o projeto usa convenções de branch, worktree, revisão ou integração, siga-as dentro do escopo autorizado.
+
+Use o Python 3 disponível no ambiente. Se o alias `python` falhar, tente `python3`, `py -3` ou o caminho do interpretador.
+
+1. Confira a árvore com `git status --short --branch` e preserve o trabalho existente. Encontre o roadmap indicado. Rode `python -X utf8 -I "@VAULT@/99 System/Plugins/dev/scripts/trecho_roadmap.py" "caminho/do/roadmap.md"` para obter o índice, a etapa e os handoffs das dependências. Passe `--etapa E01` somente para um ID pedido pelo usuário. Valide estado e dependências da etapa escolhida antes de escrever. `SEM-ETAPA` indica que o seletor não encontrou etapa elegível. Se houver divergência no índice ou títulos, confira com `check_roadmap.py` antes de editar.
+2. Marque `#em-andamento` no índice e no título. Escreva ou retome o plano curto no handoff, preservando as evidências já registradas. Identifique áreas afetadas, risco e verificação para cada aceite. Abra por trecho os módulos, ADRs e testes apontados pelo roadmap. Use a branch ou worktree apropriada quando houver mudança de código. Se uma alteração de arquitetura ou contrato extrapolar a etapa, registre a decisão necessária antes de implementá-la.
+3. Preserve o comportamento dos chamadores. Para uma regressão ou comportamento testável, comece pelo teste focado, confirme a falha pela causa esperada, corrija e confirme a passagem. Rode as verificações rápidas relevantes antes de ampliar o escopo. Atualize docs de módulo para mudanças de comportamento e use um ADR para uma decisão durável de arquitetura, conforme o padrão do repositório.
+4. Rode o gate confirmado pelo projeto ou roadmap. Se a fonte dos comandos for `.claude/verificacao.json`, use os campos `rapida` e `gate` no shell adequado ao projeto. Para saída longa, preserve o código de saída, redirecione para um log temporário fora do repositório e leia até 60 linhas ou os erros relevantes. Reexecute quando uma correção afetar o resultado. Registre o que ficou sem verificação.
+5. Revise o diff efetivo contra o aceite, os ADRs e os testes. Para uma etapa já commitada, `python -X utf8 -I "@VAULT@/99 System/Plugins/dev/scripts/checa_testes.py" --base "<base-da-etapa>"` sinaliza testes ou asserções removidos e novos skips. Para mudanças em aberto, confira esses pontos no diff staged e unstaged. Se o risco crítico ou as regras do repo pedirem revisão independente, use a revisão nativa do Codex quando disponível, focada no diff e no aceite. Registre uma revisão necessária ainda pendente.
+6. Use `#concluida` no índice e no título após comprovar os critérios, o gate e as revisões exigidas. Para impedimento real, use `#bloqueada` e escreva causa, evidência, impacto e desbloqueio. Valide o roadmap com `check_roadmap.py` no mesmo diretório do seletor. Feche com um handoff curto de verificações, commits existentes, dívidas e próximo passo. Respeite a parada para revisão humana. Faça integração, push ou deploy apenas quando autorizados para o projeto e a tarefa.

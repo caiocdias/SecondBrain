@@ -30,7 +30,7 @@ O vault deve continuar compreensível fora do Obsidian e utilizável sem IA ou p
 | `99 System/AI/` | Protocolos normativos para agentes. |
 | `99 System/Templates/` | Modelos de preenchimento; excluídos de buscas de conteúdo e do processamento. |
 | `99 System/Bases/` | Consultas recomendadas e futuras visualizações do recurso Bases. |
-| `99 System/Plugins/` | Marketplace local do Claude Code com os plugins `dev` e `brain` (skills, hooks, agente revisor e scripts), carregados direto do vault; excluído de buscas de conteúdo e do processamento. Ver [[99 System/Plugins/README]]. |
+| `99 System/Plugins/` | Marketplace local do Claude Code (`dev` e `brain`), scripts de engenharia compartilhados e instalação das skills do Codex. Excluído de buscas de conteúdo e do processamento. Ver [[99 System/Plugins/README]]. |
 | `99 System/Skills/` | Legado: só `development-roadmap/scripts/load-brain.py`, usado pelos repositórios ainda não migrados; sai quando o último migrar. |
 
 Na raiz ficam `AGENTS.md` (contrato) e `CLAUDE.md` (ponto de entrada do Claude Code, que apenas importa o contrato).
