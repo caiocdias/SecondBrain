@@ -119,7 +119,8 @@ Ler `99 System/Plugins/plugins.txt`, ignorando linhas com `#`. Cada linha tem `<
 ### 7. Verificar
 
 - `claude plugin list` mostra `dev@caio` e `brain@caio` habilitados e os plugins de `plugins.txt`.
-- Em outro diretório, `claude -p --model haiku "liste as skills disponíveis que começam com dev: ou brain:"` cita `dev:etapa`, `dev:roadmap`, `brain:second-brain` e `brain:migrar-projeto`.
+- Em outro diretório, `claude -p --model haiku "liste as skills disponíveis que começam com dev: ou brain:"` cita `dev:etapa`, `dev:roadmap` e `brain:second-brain`.
+  - `brain:migrar-projeto` não aparece nessa listagem porque tem `disable-model-invocation: true` e só é chamada pelo usuário com `/brain:migrar-projeto`. A presença dela se confere em `claude plugin list`, com `brain@caio` habilitado.
 - `python3 -I "<VAULT>/99 System/Plugins/brain/scripts/sincroniza_vault.py" inicio` sai sem erro (sem saída quando está tudo sincronizado).
 - Se `git config user.name` ou `user.email` estiverem vazios, informar o usuário; não configurar a identidade sem pedido.
 
